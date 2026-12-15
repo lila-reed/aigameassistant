@@ -16,7 +16,8 @@ import { getSqliteManager, initializeSqliteManager } from '../ai_game_helper/lil
 import { createRequire } from 'node:module';
 import type { SqliteDatabase } from '../../lilanode/server/scripts/sqlite/connection_types.js';
 import { ModelStore } from '../../lilanode/server/scripts/sqlite/model_store.js';
-import { saveSearchSettings, DEFAULT_SETTINGS } from '../../lilanode/server/scripts/agent_tools/search/settings.js';
+import { DEFAULT_SETTINGS, SEARCH_ENTRIES, SEARCH_ENTRY } from '../../lilanode/server/scripts/agent_tools/search/settings.js';
+import { changeLocalSearchEntry } from '../platform/search_entries.js';
 import type { AgentRuntime } from '../../lilanode/server/scripts/agent_tools/common/runtime.js';
 import { DATA_ROOT } from '../../lilanode/server/scripts/utility/data_paths.js';
 
@@ -25,17 +26,26 @@ const FILTER = 'gpt-6-luna';
 const PROMPT = '只读理论任务，联网搜索《缺氧》电解器每秒产氧量。8 名普通复制人每人耗氧 100 g/s，一台电解器实际开机率 85%，其余时间不产氧。忽略其他损耗和供氧源。现有设备够不够？算平均产氧、盈亏和最低开机率。只采用本轮搜索的资料作参数依据，标出来源和不确定之处。不要操作游戏或入库。';
 
 /** 只读打开本机模型库，将已授权的搜索凭据带入进程内临时数据库。 */
-function savedKey() {
-  const path=join(DATA_ROOT,'aiparadise.sqlite');
+function savedKey(entryId?: string) {
+  const path=process.env.ASSISTANT_DATABASE_FILE || join(DATA_ROOT,'aiparadise.sqlite');
   const Database=createRequire(import.meta.url)('better-sqlite3') as new(path:string,opts:{readonly:boolean;fileMustExist:boolean})=>SqliteDatabase;
   const raw=new Database(path,{readonly:true,fileMustExist:true});
   try {
     const store=new ModelStore(raw,path);
-    const provider='internal:glm-search-key';
-    const id=store.keyIds(provider).at(-1);
-    assert.ok(id,'请先配置 GLM 搜索密钥');
-    const key=store.readKey(provider,id);
-    assert.ok(key);
+    const id=store.keyIds(SEARCH_ENTRIES).at(-1);
+    if(id===undefined){
+      const provider='internal:glm-search-key';
+      const legacy=store.keyIds(provider).at(-1);
+      assert.ok(legacy && (!entryId || entryId==='glm'),'请先配置指定的 GLM 搜索连接');
+      return store.readKey(provider,legacy);
+    }
+    const list=JSON.parse(store.readKey(SEARCH_ENTRIES,id)!) as {
+      activeId:string|null; entries:Array<{id:string;settings:{provider:string};apiKey?:string}>;
+    };
+    const connections=list.entries.filter(row=>row.settings.provider==='glm');
+    const selected=entryId ?? (connections.length===1 ? connections[0].id : list.activeId);
+    const key=connections.find(row=>row.id===selected)?.apiKey;
+    assert.ok(key,'请启用 GLM 搜索连接或通过 ONI_GUIDE_GLM_ENTRY_ID 指定连接');
     return key;
   } finally {raw.close();}
 }
@@ -122,7 +132,11 @@ test('助手平台联网检索、筛选与失败处理', {skip:process.env.ONI_G
     evidence.clear();
     summaries.length=0;
     const provider=trial==='codex'?'codex':'glm';
-    saveSearchSettings({...DEFAULT_SETTINGS,provider},{adminId:null,apiKey:trial==='glm'?savedKey():trial==='failure'?'simulated-only':undefined});
+    const value=SEARCH_ENTRY.parse({name:'isolated '+trial,settings:{...DEFAULT_SETTINGS,provider,
+      apiKey:trial==='glm'?savedKey(process.env.ONI_GUIDE_GLM_ENTRY_ID):trial==='failure'?'simulated-only':undefined}});
+    const row=changeLocalSearchEntry({action:'save',value})?.entries.at(-1);
+    assert.ok(row);
+    assert.ok(changeLocalSearchEntry({action:'activate',id:row.id}));
     const start=await api('/run',{model:MODEL,screener:FILTER,prompt:PROMPT,control:false});
     let state;
     do {

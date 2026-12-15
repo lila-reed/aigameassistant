@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { LLMConfig } from '../../lilanode/server/scripts/llm_apis/config.js';
 import { getSqliteManager } from '../../lilanode/server/scripts/sqlite/sqlite_manager.js';
 import { webSubscriptions, SUBSCRIPTION_PREFIX } from '../../lilanode/server/scripts/model_access/model_routes.js';
-import { SEARCH_SETTINGS, saveSearchSettings, searchSettings } from '../../lilanode/server/scripts/agent_tools/search/settings.js';
+import { SEARCH_ENTRY, searchEntries, searchSettings } from '../../lilanode/server/scripts/agent_tools/search/settings.js';
+import { changeLocalSearchEntry } from './search_entries.js';
 import { agentSettings } from './agent_settings.js';
 
 const text = z.string().trim().min(1).max(200).regex(/^[^\x00-\x1f\x7f]+$/);
@@ -13,7 +14,11 @@ const changes = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('deleteKey'), provider: text, id }),
   z.strictObject({ action: z.literal('agent'), name: text, provider: text, model: text }),
   z.strictObject({ action: z.literal('deleteAgent'), id }),
-  z.strictObject({ action: z.literal('search'), settings: SEARCH_SETTINGS }),
+  z.strictObject({ action: z.literal('search'), change: z.discriminatedUnion('action', [
+    z.strictObject({ action: z.literal('save'), id: text.optional(), value: SEARCH_ENTRY }),
+    z.strictObject({ action: z.literal('activate'), id: text.nullable() }),
+    z.strictObject({ action: z.literal('delete'), id: text }),
+  ]) }),
 ]);
 
 /** 拒绝浏览器提供的任意端点和内部密钥类型，密钥不进入响应和日志。 */
@@ -21,14 +26,14 @@ export async function settingsApi(request: IncomingMessage) {
   const config = await LLMConfig.load();
   const models = getSqliteManager().models;
   const agents = agentSettings();
-  const providers = config.listProviders().map(({ id, definition }) => ({
+  const providers = config.listProviders().filter(item => !item.id.startsWith('internal:')).map(({ id, definition }) => ({
     id, name: definition.name, model: definition.default_model, subscription: false,
   }));
   for (const sub of webSubscriptions().values()) {
     providers.push({ id: SUBSCRIPTION_PREFIX + sub.id, name: sub.name, model: sub.defaultModel, subscription: true });
   }
   const snapshot = () => ({
-    providers, agents: agents.list(), search: searchSettings(),
+    providers, agents: agents.list(), search: searchSettings(), searchEntries: searchEntries(),
     keys: models.listKeys().filter(key => providers.some(item => !item.subscription && key.provider === item.id))
       .map(({ id, provider, createdAt }) => ({ id, provider, createdAt })),
   });
@@ -45,9 +50,7 @@ export async function settingsApi(request: IncomingMessage) {
   if (!result.success) return;
   const change = result.data;
   if (change.action === 'search') {
-    const { apiKey, clearKey, ...settings } = change.settings;
-    if (settings.provider === 'glm' && (clearKey || !apiKey && !searchSettings().hasKey)) return;
-    saveSearchSettings(settings, { apiKey, clearKey, adminId: null });
+    if (!changeLocalSearchEntry(change.change)) return;
   } else if (change.action === 'deleteAgent') {
     agents.remove(change.id);
   } else {

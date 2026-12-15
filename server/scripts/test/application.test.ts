@@ -71,7 +71,6 @@ test('独立入口在全新数据目录运行，无需登录，阻止跨站请�
     assert.equal((await get('/html/settings.html')).status, 200);
     const key = 'offline-test-secret';
     const provider = 'openai-chatgpt';
-    assert.equal((await post({ action: 'key', provider: 'internal:search-settings', apiKey: key })).status, 400);
     const config = { action: 'agent', name: '离线模型', provider, model: 'offline' };
     assert.equal((await post(config)).status, 200);
     assert.deepEqual((await (await get('/api/oni-helper/models')).json()).models, []);
@@ -86,8 +85,56 @@ test('独立入口在全新数据目录运行，无需登录，阻止跨站请�
     const selection = { model: options.models[0].id, screener: '', librarian: '' };
     assert.equal((await post(selection, '/api/oni-helper/models')).status, 200);
     assert.deepEqual((await (await get('/api/oni-helper/models')).json()).selection, selection);
-    const { hasKey, ...search } = data.search;
-    assert.equal((await post({ action: 'search', settings: { ...search, provider: 'off' } })).status, 200);
+    const searchPost = (change: object) => post({ action: 'search', change });
+    const updateSearch = async (change: object) => {
+      const result = await searchPost(change);
+      assert.equal(result.status, 200);
+      const snapshot = await result.json();
+      assert.doesNotMatch(JSON.stringify(snapshot), /glm-search-secret|internal:/);
+      return snapshot;
+    };
+    const glm = { provider: 'glm', cached: true, count: 5 };
+    const value = { name: 'GLM A', settings: glm };
+    assert.equal(data.searchEntries.activeId, 'codex');
+    assert.equal((await searchPost({ action: 'save', value })).status, 400);
+    const ids: string[] = [];
+    for (const label of ['A', 'B']) {
+      const saved = await updateSearch({ action: 'save', value: {
+        name: 'GLM ' + label, settings: { ...glm, apiKey: 'glm-search-secret-' + label },
+      } });
+      assert.equal(saved.searchEntries.activeId, 'codex');
+      const entry = saved.searchEntries.entries.at(-1);
+      assert.equal(entry.settings.hasKey, true);
+      ids.push(entry.id);
+    }
+    const [idA, idB] = ids;
+    assert.notEqual(idA, idB);
+    for (const id of ids) {
+      const active = await updateSearch({ action: 'activate', id });
+      assert.equal(active.search.entryId, id);
+      assert.equal(active.search.provider, 'glm');
+    }
+    const edited = await updateSearch({ action: 'save', id: idB, value: {
+      name: 'GLM B edited', settings: { ...glm, maxCalls: 7 },
+    } });
+    assert.equal(edited.search.hasKey, true);
+    assert.equal(edited.search.maxCalls, 7);
+    assert.deepEqual(await (await get('/api/settings')).json(), edited);
+    for (const action of ['save', 'delete', 'activate']) {
+      assert.equal((await searchPost({ action, id: 'missing', ...(action === 'save' && { value }) })).status, 400);
+    }
+    for (const internal of ['search-entries', 'search-settings', 'glm-search-key', 'search-probes']) {
+      const provider = 'internal:' + internal;
+      assert.equal((await post({ action: 'key', provider, apiKey: key })).status, 400);
+      assert.equal((await post({ action: 'deleteKey', provider, id: 1 })).status, 400);
+    }
+    assert.equal((await updateSearch({ action: 'delete', id: idA })).search.entryId, idB);
+    assert.equal((await updateSearch({ action: 'activate', id: null })).search.provider, 'off');
+    await updateSearch({ action: 'activate', id: idB });
+    const disabled = await updateSearch({ action: 'delete', id: idB });
+    assert.equal(disabled.searchEntries.activeId, null);
+    assert.equal(disabled.search.provider, 'off');
+    assert.equal((await post({ action: 'search', settings: { ...glm, provider: 'off' } })).status, 400);
     assert.equal((await post({ action: 'deleteKey', provider, id: data.keys[0].id })).status, 200);
     assert.deepEqual((await (await get('/api/oni-helper/models')).json()).models, []);
     for (const path of ['/api/manager/login', '/html/manager.html', '/config/main.json',

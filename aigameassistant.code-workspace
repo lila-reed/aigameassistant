@@ -12,7 +12,7 @@
     },
     "cmake.ignoreCMakeListsMissing": true,
     "terminal.integrated.env.windows": {
-      "PATH": "${workspaceFolder:AI Game Assistant}\\..\\tools\\node-v26.13.1-win-x64;${workspaceFolder:AI Game Assistant}\\node_modules\\.bin;${env:PATH};${env:ProgramFiles}\\Git\\cmd;${env:LOCALAPPDATA}\\Microsoft\\WinGet\\Links"
+      "PATH": "${workspaceFolder:AI Game Assistant}\\node_modules\\.bin;${env:PATH};${env:ProgramFiles}\\Git\\cmd;${env:LOCALAPPDATA}\\Microsoft\\WinGet\\Links"
     },
     "terminal.integrated.env.linux": {
       "PATH": "${workspaceFolder:AI Game Assistant}/node_modules/.bin:${env:PATH}"
@@ -44,12 +44,12 @@
             "-NoProfile",
             "-NonInteractive",
             "-Command",
-            "if (!(Get-Command node.exe -ErrorAction SilentlyContinue)) { Write-Error 'Node.js missing. Restore tools/node-v26.13.1-win-x64 or install Node.js 26 and npm.'; exit 1 }; & node.exe server/lilanode/scripts/initialize_workspace.cjs; exit $LASTEXITCODE"
+            "if (!(Get-Command node.exe -ErrorAction SilentlyContinue)) { Write-Error 'Node.js missing. Please install Node.js and npm.'; exit 1 }; & node.exe server/lilanode/scripts/initialize_workspace.cjs; exit $LASTEXITCODE"
           ],
           "options": {
             "cwd": "${workspaceFolder:AI Game Assistant}",
             "env": {
-              "PATH": "${workspaceFolder:AI Game Assistant}\\..\\tools\\node-v26.13.1-win-x64;${workspaceFolder:AI Game Assistant}\\node_modules\\.bin;${env:PATH};${env:ProgramFiles}\\Git\\cmd;${env:LOCALAPPDATA}\\Microsoft\\WinGet\\Links"
+              "PATH": "${workspaceFolder:AI Game Assistant}\\node_modules\\.bin;${env:PATH};${env:ProgramFiles}\\Git\\cmd;${env:LOCALAPPDATA}\\Microsoft\\WinGet\\Links"
             }
           }
         },

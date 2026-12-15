@@ -36,12 +36,20 @@
     </section>
     <section>
       <h2>网络搜索</h2>
+      <p>所有游戏共用一个启用中的连接。新增连接后，请在此选择并应用。删除当前连接会关闭搜索。</p>
+      <form id="activation">
+        <label>当前连接<select id="active-search"></select></label>
+        <button>应用选择</button>
+      </form>
       <form id="search" autocomplete="off">
-        <label>搜索服务<select id="engine"><option value="codex">Codex</option><option value="glm">智谱 GLM</option><option value="off">关闭</option></select></label>
+        <label>编辑连接<select id="search-entry"></select></label>
+        <label>连接名称<input id="search-name" maxlength="64" required></label>
+        <label>搜索服务<select id="engine"><option value="codex">Codex</option><option value="glm">智谱 GLM</option></select></label>
         <label>每轮搜索次数上限<input type="number" min="1" max="16" id="max-calls" required></label>
         <label id="cache-field">Codex 搜索模式<select id="cached"><option value="true">优先使用缓存</option><option value="false">实时搜索</option></select></label>
         <label id="glm-field" hidden>GLM 搜索密钥<input id="glm-key" type="password" maxlength="8192" autocomplete="new-password"></label>
-        <button>保存搜索设置</button>
+        <button>保存连接</button>
+        <button type="button" id="delete-search" hidden>删除连接</button>
       </form>
     </section>
   </main>

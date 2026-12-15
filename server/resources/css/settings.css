@@ -17,6 +17,8 @@ input, select { width: 100%; display: block; background: white; border: 1px soli
 button { color: white; background: #116b59; border: 0; cursor: pointer; font-weight: 600; }
 button:hover { background: #0e5145; }
 button:disabled { opacity: .55; }
+#search { border-top: 1px solid #e5eeec; padding-top: 18px; }
+#delete-search { color: #a33c32; background: #fff5f3; }
 :focus-visible { outline: 3px solid #4cb79c; outline-offset: 2px; }
 ul { margin-top: 18px; padding: 0; list-style: none; }
 li { padding: 10px 0 0; margin-top: 8px; border-top: 1px solid #e5eeec; display:flex; align-items:center; gap:12px; font-size:14px; overflow-wrap:anywhere; }

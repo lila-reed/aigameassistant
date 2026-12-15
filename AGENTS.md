@@ -4,6 +4,12 @@
 只依赖本项目、内置于 `server/lilanode/` 的公共库和 npm 包。具体游戏从装配清单注册，公共宿主不得引用游戏业务实现。文件名用小写下划线，类型用 PascalCase，方法和字段用 camelCase。
 使用 Node.js 26。在本目录执行 `node scripts/check_project.cjs`，包含类型检查和离线回归。每次启动的临时服务均须在结束前关闭并核验端口释放。
 
+## lilanode 公共库修改原则
+
+- `server/lilanode/` 只接受可供其他项目复用的通用修改。仅适用于本项目的业务逻辑、配置和兼容处理必须留在本项目的宿主或游戏插件中。涉及两者时，先拆分通用能力与项目适配，仅将通用部分写入公共库。
+- 修改公共库前，在本项目根目录执行 `git -C server/lilanode rev-parse --short HEAD`，记录修改前公共库的最新提交哈希。不得用本项目的提交哈希代替。
+- 每次修改公共库都必须同步更新 [lilanode 变更记录](server/lilanode/CHANGELOG.md)，在新条目中注明上述修改前的提交哈希，说明变更内容、对调用方的影响及必要的适配或迁移步骤。
+
 ## 《缺氧》MOD 与 AI 助理
 
 - 接手缺氧任务先看 [新会话交接](doc/oni/oni_handoff.md) 与 [MOD 测试规则](mcp/oxygennotincluded/AGENTS.md)。阶段进度、待验收问题和各专题文档从交接页进入。[历史归档](doc/archive/oni/README.md)仅供追溯，日常检索排除 `doc/archive/`。

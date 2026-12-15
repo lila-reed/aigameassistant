@@ -62,6 +62,6 @@
 
 ### 平台检索验收
 
-从仓库根目录设置环境变量 ONI_GUIDE_LIVE=1，运行 node --import tsx --test server/scripts/test/oni_guide_live.ts。此测试使用真实 personal 订阅和已保存的 GLM 基础版搜索密钥，可能产生费用。用 ONI_GUIDE_CASES 指定逗号分隔的 codex、glm、failure，默认全跑。failure 仅模拟搜索服务返回 503。任务通过隔离的助手 HTTP 服务执行，游戏状态为固定题设，不连接真实存档。
+从仓库根目录设置环境变量 ONI_GUIDE_LIVE=1，运行 node --import tsx --test server/scripts/test/oni_guide_live.ts。此测试使用真实 personal 订阅和已保存的 GLM 基础版搜索密钥，可能产生费用。用 ONI_GUIDE_CASES 指定逗号分隔的 codex、glm、failure，默认全跑。glm 使用唯一的 GLM 连接，有多条时使用当前启用的 GLM 连接，也可用 ONI_GUIDE_GLM_ENTRY_ID 指定连接 ID。failure 仅模拟搜索服务返回 503。任务通过隔离的助手 HTTP 服务执行，游戏状态为固定题设，不连接真实存档。
 
 对照 EVIDENCE（筛选输入）、SCREENED（摘要）、OUTCOME（选读和答案）、BLIND（无工具会话仅看摘要和题设）。人工复核单位、物质方向、工况和版本限定。Codex 返回的摘录已经过模型转述，重要数据仍须回查原网页。不要把网页宣称的版本当成当前存档已经实测的版本。

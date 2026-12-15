@@ -11,11 +11,28 @@ function providerChanged() {
   get('model').value = data.providers.find(row => row.id === get('provider').value)?.model ?? '';
 }
 
+function selectedEntry() {
+  return data.searchEntries.entries.find(entry => entry.id === get('search-entry').value);
+}
+
+function editSearch() {
+  const entry = selectedEntry();
+  get('search-name').value = entry?.name ?? '';
+  get('engine').disabled = !!entry;
+  get('engine').value = entry?.settings.provider ?? 'codex';
+  get('max-calls').value = entry?.settings.maxCalls ?? 2;
+  get('cached').value = String(entry?.settings.cached ?? true);
+  get('delete-search').hidden = !entry;
+  engineChanged();
+}
+
 function engineChanged() {
   const glm = get('engine').value === 'glm';
+  const hasKey = selectedEntry()?.settings.hasKey;
   get('glm-field').hidden = !glm;
-  get('glm-key').required = glm && !data.search.hasKey;
-  get('glm-key').placeholder = data.search.hasKey ? '已保存，留空保留' : '输入 GLM 搜索密钥';
+  get('glm-key').value = '';
+  get('glm-key').required = glm && !hasKey;
+  get('glm-key').placeholder = hasKey ? '已保存，留空保留' : '输入 GLM 搜索密钥';
   get('cache-field').hidden = get('engine').value !== 'codex';
 }
 
@@ -37,8 +54,8 @@ function list(id, rows, describe, remove) {
   }
 }
 
-function render() {
-  const { agents, providers, keys, search } = data;
+function render(editId) {
+  const { agents, providers, keys, searchEntries } = data;
   const name = id => providers.find(row => row.id === id)?.name ?? id;
   for (const id of ['key-provider', 'provider']) {
     const select = get(id);
@@ -54,10 +71,13 @@ function render() {
     const available = providers.some(item => item.id === row.provider && item.subscription) || keys.some(key => key.provider === row.provider);
     return [row.name, name(row.provider), row.model].join(' · ') + (available ? '' : ' · 尚未配置连接');
   }, row => ({ action: 'deleteAgent', id: row.id }));
-  get('engine').value = search.provider;
-  get('max-calls').value = search.maxCalls;
-  get('cached').value = String(search.cached);
-  engineChanged();
+  const { entries, activeId } = searchEntries;
+  const options = () => entries.map(row => new Option(row.name + ' · ' + row.settings.provider, row.id));
+  get('active-search').replaceChildren(new Option('关闭搜索', ''), ...options());
+  get('active-search').value = activeId ?? '';
+  get('search-entry').replaceChildren(new Option('＋ 新增连接', ''), ...options());
+  get('search-entry').value = editId ?? activeId ?? '';
+  editSearch();
 }
 
 async function sync(change) {
@@ -71,16 +91,22 @@ async function sync(change) {
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error);
+    const searchChange = change?.change;
+    const savedId = searchChange?.action === 'save'
+      ? searchChange.id ?? result.searchEntries.entries.at(-1).id : undefined;
     data = result;
     if (change?.action === 'key') {
       get('secret').value = '';
       get('provider').value = change.provider;
       providerChanged();
     }
-    if (change?.action === 'search') get('glm-key').value = '';
     if (change?.action === 'agent') get('name').value = '';
-    render();
-    message(change ? '设置已保存。刷新已打开的助手页面即可使用。' : '');
+    render(savedId);
+    if (savedId && savedId !== data.searchEntries.activeId) {
+      message('连接已保存，尚未启用。请在「当前连接」中选择并应用。');
+    } else {
+      message(change ? '设置已保存。刷新已打开的助手页面即可使用。' : '');
+    }
   } catch (error) {
     message(error.message || '无法读取系统设置。', true);
   } finally {
@@ -91,6 +117,17 @@ async function sync(change) {
 
 get('provider').onchange = providerChanged;
 get('engine').onchange = engineChanged;
+get('search-entry').onchange = editSearch;
+get('activation').onsubmit = event => {
+  event.preventDefault();
+  void sync({ action: 'search', change: { action: 'activate', id: get('active-search').value || null } });
+};
+get('delete-search').onclick = () => {
+  const entry = selectedEntry();
+  if (entry && confirm('确定删除搜索连接「' + entry.name + '」及其密钥？')) {
+    void sync({ action: 'search', change: { action: 'delete', id: entry.id } });
+  }
+};
 get('key').onsubmit = event => {
   event.preventDefault();
   void sync({ action: 'key', provider: get('key-provider').value, apiKey: get('secret').value });
@@ -102,11 +139,13 @@ get('agent').onsubmit = event => {
 };
 get('search').onsubmit = event => {
   event.preventDefault();
-  const { hasKey, ...settings } = data.search;
+  const entry = selectedEntry();
+  const { hasKey, ...settings } = entry?.settings ?? { count: 5 };
   settings.provider = get('engine').value;
   settings.maxCalls = Number(get('max-calls').value);
   settings.cached = get('cached').value === 'true';
   if (settings.provider === 'glm' && get('glm-key').value) settings.apiKey = get('glm-key').value;
-  void sync({ action: 'search', settings });
+  const value = { name: get('search-name').value.trim(), settings };
+  void sync({ action: 'search', change: { action: 'save', id: entry?.id, value } });
 };
 await sync();
