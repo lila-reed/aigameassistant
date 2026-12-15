@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI 游戏助手</title>
+  <link rel="stylesheet" href="/css/home.css">
+  <script type="module" src="/scripts/browser/home.js"></script>
+</head>
+<body>
+  <header>
+    <svg viewBox="0 0 42 42" width="36" aria-hidden="true">
+      <rect width="42" height="42" rx="13" fill="#116b59"/>
+      <path d="M9 18Q9 14 14 14H28Q33 14 33 18V24Q33 28 28 28H20L14 33V28Q9 28 9 24Z" fill="#effdf8"/>
+      <path d="M14 21H20M17 18V24M25 22H26M28 19H29" stroke="#116b59" stroke-width="2.5" stroke-linecap="round"/>
+    </svg>
+    AI 游戏助手
+    <span id="status" role="status">正在连接</span>
+    <a class="settings" href="/html/settings.html">系统设置</a>
+  </header>
+  <main>
+    <h1>选择游戏</h1>
+    <div id="games"></div>
+    <p id="notice" hidden></p>
+  </main>
+  <template id="entry">
+    <a class="game">
+      <div class="description"><h2></h2><p></p><span>进入助手 <b aria-hidden="true">→</b></span></div>
+      <div class="art"><img alt=""></div>
+    </a>
+  </template>
+</body>
+</html>

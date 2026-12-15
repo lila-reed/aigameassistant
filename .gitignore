@@ -1,0 +1,12 @@
+node_modules/
+/.bin/
+/mcp/oxygennotincluded/.bin/*
+!/mcp/oxygennotincluded/.bin/colony_signals/
+/mcp/oxygennotincluded/.bin/colony_signals/obj/
+.env*
+*.log
+*.sqlite*
+*.tsbuildinfo
+*.dll
+*.exe
+*.pdb

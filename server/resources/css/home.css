@@ -1,0 +1,35 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #f2f6f5; color: #193938; font: 16px/1.65 system-ui, "Microsoft YaHei UI", sans-serif; }
+header, main { width: min(980px, 90%); margin-inline: auto; }
+header { display: flex; align-items: center; gap: 12px; padding: 26px 0; font-size: 18px; font-weight: 700; border-bottom: 1px solid #d8e5e1; }
+#status { display: flex; align-items: center; gap: 9px; margin-left: auto; font-size: 13px; font-weight: 500; color: #486863; }
+#status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #d58c40; }
+#status.online::before { background: #1da67e; box-shadow: 0 0 0 4px #ddf1e9; }
+.settings { color: #116b59; font-size: 14px; text-decoration: none; border: 1px solid #abcac1; padding: 5px 12px; border-radius: 10px; }
+.settings:hover { background: #deefea; }
+@media(max-width: 490px) { #status { font-size: 0 !important; gap: 0; } }
+main { padding: clamp(36px, 8vh, 86px) 0; }
+h1, h2, p { margin: 0; }
+h1 { margin-bottom: 24px; font-size: clamp(24px, 3vw, 32px); }
+#games { display: grid; gap: 24px; }
+.game { display: flex; align-items: center; overflow: hidden; position: relative; padding: clamp(30px, 6vw, 66px); border-radius: 26px; text-decoration: none; color: white; background: radial-gradient(ellipse at 85% 110%, #337974, transparent 66%), #123946; box-shadow: 0 15px 35px #19393813; }
+.game:focus-visible { outline: solid 4px #49bda4; outline-offset: 5px; }
+.description { width: 54%; position: relative; z-index: 1; }
+h2 { font-size: clamp(32px, 5vw, 48px); line-height: 1.25; letter-spacing: .06em; }
+.description p { text-wrap: balance; max-width: 24em; margin: 16px 0 32px; line-height: 1.9; color: #d3e9e7; }
+.description span { display: inline-flex; gap: 28px; align-items: center; padding: 10px 22px; background: #a5f1d5; color: #103d39; border-radius: 12px; font-size: 15px; font-weight: 700; }
+.description b { font-size: 20px; }
+.game:hover span { background: #ccffed; }
+.art { display: grid; place-items: center; position: absolute; inset: 0 0 0 50%; background: radial-gradient(circle, #c7fff759 1px, transparent 1.5px) center / 28px 28px; mask-image: linear-gradient(90deg, transparent, black 25%); }
+.art::before, .art::after { content: ""; position: absolute; width: 61%; aspect-ratio: 1; border: 1px solid #a3f5da45; border-radius: 50%; }
+.art::after { width: 80%; }
+.art img { position: relative; z-index: 1; width: 39%; max-height: 230px; object-fit: contain; filter: drop-shadow(0 16px 16px #0f2f3e85); }
+@media (max-width: 620px) {
+  header { font-size: 16px; gap: 8px; }
+  #status { font-size: 12px; }
+  .game { flex-direction: column-reverse; align-items: stretch; }
+  .description { width: auto; }
+  .art { position: relative; inset: auto; height: 168px; margin: -30px -30px 28px; mask-image: linear-gradient(0deg, transparent, black 15%); }
+  .art img { max-height: 120px; }
+  .description p { margin-bottom: 24px; }
+}

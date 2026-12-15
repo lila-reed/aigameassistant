@@ -1,0 +1,21 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "AI Game Assistant",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder:AI Game Assistant}/server/scripts/main.js",
+      "cwd": "${workspaceFolder:AI Game Assistant}",
+      "skipFiles": [
+        "<node_internals>/**"
+      ],
+      "serverReadyAction": {
+        "pattern": "SERVER_READY: http://127.0.0.1:(\\d+)",
+        "uriFormat": "http://127.0.0.1:%s",
+        "action": "openExternally"
+      },
+      "preLaunchTask": "初始化并检查开发环境"
+    }
+  ]
+}

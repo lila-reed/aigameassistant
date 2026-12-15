@@ -1,0 +1,4 @@
+[submodule "server/lilanode"]
+	path = server/lilanode
+	url = https://github.com/lila-reed/lilanode.git
+	branch = main

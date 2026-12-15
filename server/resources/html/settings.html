@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>系统设置 · AI 游戏助手</title>
+  <link rel="stylesheet" href="/css/settings.css">
+  <script type="module" src="/scripts/browser/settings.js"></script>
+</head>
+<body>
+  <header><a href="/">← 游戏助手</a><span>系统设置</span></header>
+  <main>
+    <h1>系统设置</h1>
+    <p>所有游戏共用这些配置。使用同一数据库的服务也会共享密钥和搜索设置。</p>
+    <p id="notice" role="status">正在读取配置…</p>
+    <section>
+      <h2>服务商 API Key</h2>
+      <p>密钥按服务商加密保存，提交后无法查看。使用 Codex 订阅可直接配置 Agent。</p>
+      <form id="key" autocomplete="off">
+        <label>LLM 服务商<select id="key-provider" required></select></label>
+        <label>API Key<input type="password" id="secret" placeholder="输入服务商密钥" autocomplete="new-password" required maxlength="8192"></label>
+        <button>保存密钥</button>
+      </form>
+      <ul id="keys"></ul>
+    </section>
+    <section>
+      <h2>Agent 配置</h2>
+      <p>选择服务商或订阅，填写模型名。保存后，助手工作台会列出可用的运行时和连接。</p>
+      <form id="agent">
+        <label>服务商或订阅<select id="provider" required></select></label>
+        <label>模型名<input id="model" maxlength="200" required></label>
+        <label>显示名称<input id="name" maxlength="200" placeholder="默认使用模型名"></label>
+        <button>保存配置</button>
+      </form>
+      <ul id="agents"></ul>
+    </section>
+    <section>
+      <h2>网络搜索</h2>
+      <form id="search" autocomplete="off">
+        <label>搜索服务<select id="engine"><option value="codex">Codex</option><option value="glm">智谱 GLM</option><option value="off">关闭</option></select></label>
+        <label>每轮搜索次数上限<input type="number" min="1" max="16" id="max-calls" required></label>
+        <label id="cache-field">Codex 搜索模式<select id="cached"><option value="true">优先使用缓存</option><option value="false">实时搜索</option></select></label>
+        <label id="glm-field" hidden>GLM 搜索密钥<input id="glm-key" type="password" maxlength="8192" autocomplete="new-password"></label>
+        <button>保存搜索设置</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

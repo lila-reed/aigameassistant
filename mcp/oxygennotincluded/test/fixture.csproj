@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../src/mcp_*.cs;../src/status.cs;../src/save_identity.cs;../src/disinfection_settings.cs;../src/duplicant_default_contract.cs" />
+    <Reference Include="../bin/Release/net48/Lila.OniMcp.dll" Private="true" />
+    <Reference Include="../lib/Newtonsoft.Json.dll" Private="true" />
+  </ItemGroup>
+</Project>
