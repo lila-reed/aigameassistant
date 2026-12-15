@@ -6,7 +6,6 @@ import { settingsApi } from './settings_api.js';
 import type { PluginHost } from './plugin_host.js';
 
 const PUBLIC_ROOT = fileURLToPath(new URL('../../resources/', import.meta.url));
-const realRoot = realpath(PUBLIC_ROOT);
 const HOME = new Set(['/index.html', '/css/home.css', '/scripts/browser/home.js', '/html/settings.html', '/css/settings.css', '/scripts/browser/settings.js']);
 const TYPES = new Map([
   ['.html', 'text/html; charset=utf-8'], ['.css', 'text/css; charset=utf-8'],
@@ -27,11 +26,12 @@ function allowed(request: IncomingMessage) {
 /** 只提供首页及已注册的静态文件，拒绝目录跳转、反斜杠与越界链接。 */
 async function resource(host: PluginHost, pathname: string, response: ServerResponse, head: boolean) {
   const path = pathname === '/' ? '/index.html' : pathname;
+  const root = HOME.has(path) ? PUBLIC_ROOT : host.resourceRoot(path);
   const type = TYPES.get(extname(path));
-  if (!type || !/^\/[a-zA-Z0-9_./-]+$/.test(path) || path.split('/').includes('..') ||
-      (!HOME.has(path) && !host.publishes(path))) return response.writeHead(404).end();
-  const file = await realpath(join(PUBLIC_ROOT, path)).catch(() => undefined);
-  if (!file || !file.startsWith(await realRoot + sep)) return response.writeHead(404).end();
+  if (!type || !/^\/[a-zA-Z0-9_./-]+$/.test(path) || path.split('/').includes('..') || !root) return response.writeHead(404).end();
+  const directory = await realpath(root).catch(() => undefined);
+  const file = directory && await realpath(join(directory, path)).catch(() => undefined);
+  if (!file || !file.startsWith(directory + sep)) return response.writeHead(404).end();
   const body = head ? undefined : await readFile(file);
   response.writeHead(200, { 'Content-Type': type }).end(body);
 }

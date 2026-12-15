@@ -8,7 +8,7 @@ import { initializeAgentManager, getAgentManager } from '../../lilanode/server/s
 import { DATA_ROOT } from '../../lilanode/server/scripts/utility/data_paths.js';
 import { openDatabase } from './database.js';
 import { PluginHost } from './plugin_host.js';
-import { GAMES } from './catalog.js';
+import { loadPlugins } from './catalog.js';
 import { route } from './http.js';
 import config from '../../config/main.json' with { type: 'json' };
 
@@ -19,7 +19,7 @@ const APP_DIRECTORY = join(DATA_ROOT, 'aigameassistant');
 export async function start() {
   const port = Number(process.env.PORT ?? config.port);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('端口无效');
-  const host = new PluginHost(GAMES, config.disabledPlugins);
+  const host = new PluginHost(loadPlugins(config.plugins), config.disabledPlugins);
   const log = getLogManager();
   const server = createServer((request, response) => runWithLogRequestId(randomUUID(), () => {
     void route(host, request, response).catch(error => {

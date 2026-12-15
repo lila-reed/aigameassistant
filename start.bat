@@ -14,7 +14,7 @@ where node.exe >nul 2>nul || if not exist "%NODE%" (
   exit /b 1
 )
 pushd "%PROJECT_DIR%"
-"%NODE%" "%PROJECT_DIR%server\lilanode\scripts\initialize_workspace.cjs"
+"%NODE%" "%PROJECT_DIR%scripts\prepare_runtime.cjs"
 if errorlevel 1 (
   popd
   exit /b 1

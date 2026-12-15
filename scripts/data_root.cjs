@@ -7,7 +7,7 @@ const local = resolve(__dirname, '../.bin');
 const previous = resolve(__dirname, '../../.bin');
 if (!process.env.AI_DATA_ROOT && !process.env.ASSISTANT_DATABASE_FILE &&
     !existsSync(join(local, databaseFileName)) && existsSync(join(previous, databaseFileName)) &&
-    existsSync(join(previous, 'oni_helper'))) {
+    existsSync(join(previous, 'aigameassistant'))) {
   process.env.AI_DATA_ROOT = previous;
 }
 module.exports = process.env.AI_DATA_ROOT || local;

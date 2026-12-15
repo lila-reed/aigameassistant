@@ -15,7 +15,7 @@ for tool in node npm; do
 done
 
 cd "$PROJECT_DIR"
-node "server/lilanode/scripts/initialize_workspace.cjs"
+node "scripts/prepare_runtime.cjs"
 PORT="${PORT:-$(node -p "require('./server/config/main.json').port")}"
 if [[ "${1:-}" == "--foreground" ]]; then
     exec node "$ENTRY"
