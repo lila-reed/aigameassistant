@@ -6,11 +6,17 @@ import { webSubscriptions, SUBSCRIPTION_PREFIX } from '../../lilanode/server/scr
 import { SEARCH_ENTRY, searchEntries, searchSettings } from '../../lilanode/server/scripts/agent_tools/search/settings.js';
 import { changeLocalSearchEntry } from './search_entries.js';
 import { agentSettings } from './agent_settings.js';
+import { speechNamespace, speechProviders } from './speech_keys.js';
 
 const text = z.string().trim().min(1).max(200).regex(/^[^\x00-\x1f\x7f]+$/);
 const id = z.int().positive();
+const apiKey = z.string().trim().min(1).max(8192).regex(/^[!-~]+$/);
+const speechProvider = z.enum(speechProviders.map(row => row.id));
+const speechIds = new Map(speechProviders.map(row => [speechNamespace(row.id), row.id]));
 const changes = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('key'), provider: text, apiKey: z.string().trim().min(1).max(8192).regex(/^[!-~]+$/) }),
+  z.strictObject({ action: z.literal('speechKey'), provider: speechProvider, apiKey }),
+  z.strictObject({ action: z.literal('deleteSpeechKey'), provider: speechProvider, id }),
+  z.strictObject({ action: z.literal('key'), provider: text, apiKey }),
   z.strictObject({ action: z.literal('deleteKey'), provider: text, id }),
   z.strictObject({ action: z.literal('agent'), name: text, provider: text, model: text }),
   z.strictObject({ action: z.literal('deleteAgent'), id }),
@@ -32,11 +38,19 @@ export async function settingsApi(request: IncomingMessage) {
   for (const sub of webSubscriptions().values()) {
     providers.push({ id: SUBSCRIPTION_PREFIX + sub.id, name: sub.name, model: sub.defaultModel, subscription: true });
   }
-  const snapshot = () => ({
-    providers, agents: agents.list(), search: searchSettings(), searchEntries: searchEntries(),
-    keys: models.listKeys().filter(key => providers.some(item => !item.subscription && key.provider === item.id))
-      .map(({ id, provider, createdAt }) => ({ id, provider, createdAt })),
-  });
+  const snapshot = () => {
+    const keys = models.listKeys();
+    return {
+      providers, agents: agents.list(), search: searchSettings(), searchEntries: searchEntries(),
+      speechProviders,
+      speechKeys: keys.flatMap(({ id, provider, createdAt }) => {
+        const service = speechIds.get(provider);
+        return service ? [{ id, provider: service, createdAt }] : [];
+      }),
+      keys: keys.filter(key => providers.some(item => !item.subscription && key.provider === item.id))
+        .map(({ id, provider, createdAt }) => ({ id, provider, createdAt })),
+    };
+  };
   if (request.method === 'GET') return snapshot();
   if (request.method !== 'POST' || request.headers['content-type']?.split(';')[0] !== 'application/json') return;
   const chunks: Buffer[] = [];
@@ -53,18 +67,19 @@ export async function settingsApi(request: IncomingMessage) {
     if (!changeLocalSearchEntry(change.change)) return;
   } else if (change.action === 'deleteAgent') {
     agents.remove(change.id);
+  } else if (change.action === 'agent') {
+    if (!providers.some(item => item.id === change.provider)) return;
+    agents.put(change.name, change.provider, change.model);
   } else {
-    const provider = providers.find(item => item.id === change.provider);
+    const provider = change.action === 'speechKey' || change.action === 'deleteSpeechKey'
+      ? speechNamespace(change.provider)
+      : providers.find(item => !item.subscription && item.id === change.provider)?.id;
     if (!provider) return;
-    if (change.action === 'agent') {
-      agents.put(change.name, provider.id, change.model);
-    } else if (provider.subscription) return;
-    else if (change.action === 'key') {
-      if (!models.keyIds(provider.id).some(key => models.readKey(provider.id, key) === change.apiKey)) {
-        models.addKey(provider.id, change.apiKey);
-      }
+    const ids = models.keyIds(provider);
+    if (change.action === 'key' || change.action === 'speechKey') {
+      if (!ids.some(key => models.readKey(provider, key) === change.apiKey)) models.addKey(provider, change.apiKey);
     } else {
-      if (!models.keyIds(provider.id).includes(change.id)) return;
+      if (!ids.includes(change.id)) return;
       models.deleteKey(change.id);
     }
   }

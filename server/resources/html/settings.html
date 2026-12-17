@@ -14,7 +14,7 @@
     <p>所有游戏共用这些配置。使用同一数据库的服务也会共享密钥和搜索设置。</p>
     <p id="notice" role="status">正在读取配置…</p>
     <section>
-      <h2>服务商 API Key</h2>
+      <h2>LLM 服务商 API Key</h2>
       <p>密钥按服务商加密保存，提交后无法查看。使用 Codex 订阅可直接配置 Agent。</p>
       <form id="key" autocomplete="off">
         <label>LLM 服务商<select id="key-provider" required></select></label>
@@ -33,6 +33,16 @@
         <button>保存配置</button>
       </form>
       <ul id="agents"></ul>
+    </section>
+    <section>
+      <h2>语音合成</h2>
+      <p>语音密钥单独加密保存，提交后无法查看。同一服务商有多条密钥时，默认使用最新添加的一条。</p>
+      <form id="speech-key" autocomplete="off">
+        <label>语音服务商<select id="speech-provider" required></select></label>
+        <label>API Key<input type="password" id="speech-secret" placeholder="输入语音服务商密钥" autocomplete="new-password" required maxlength="8192"></label>
+        <button>保存密钥</button>
+      </form>
+      <ul id="speech-keys"></ul>
     </section>
     <section>
       <h2>网络搜索</h2>

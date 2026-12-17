@@ -55,18 +55,23 @@ function list(id, rows, describe, remove) {
 }
 
 function render(editId) {
-  const { agents, providers, keys, searchEntries } = data;
+  const { agents, providers, keys, speechProviders, speechKeys, searchEntries } = data;
   const name = id => providers.find(row => row.id === id)?.name ?? id;
-  for (const id of ['key-provider', 'provider']) {
+  for (const [id, choices] of [['key-provider', providers.filter(row => !row.subscription)],
+    ['provider', providers], ['speech-provider', speechProviders]]) {
     const select = get(id);
     const previous = select.value;
-    select.replaceChildren(...providers.filter(row => id === 'provider' || !row.subscription)
+    select.replaceChildren(...choices
       .map(row => new Option(row.name + (row.subscription ? ' · Codex 订阅' : ''), row.id)));
     if (previous) select.value = previous;
   }
   if (!get('model').value) providerChanged();
   list('keys', keys, row => name(row.provider) + ' · 密钥 #' + row.id + ' · ' + row.createdAt + ' UTC',
     row => ({ action: 'deleteKey', id: row.id, provider: row.provider }));
+  list('speech-keys', speechKeys, row => {
+    const provider = speechProviders.find(item => item.id === row.provider);
+    return provider.name + ' · 密钥 #' + row.id + ' · ' + row.createdAt + ' UTC';
+  }, row => ({ action: 'deleteSpeechKey', id: row.id, provider: row.provider }));
   list('agents', agents, row => {
     const available = providers.some(item => item.id === row.provider && item.subscription) || keys.some(key => key.provider === row.provider);
     return [row.name, name(row.provider), row.model].join(' · ') + (available ? '' : ' · 尚未配置连接');
@@ -100,6 +105,7 @@ async function sync(change) {
       get('provider').value = change.provider;
       providerChanged();
     }
+    if (change?.action === 'speechKey') get('speech-secret').value = '';
     if (change?.action === 'agent') get('name').value = '';
     render(savedId);
     if (savedId && savedId !== data.searchEntries.activeId) {
@@ -131,6 +137,10 @@ get('delete-search').onclick = () => {
 get('key').onsubmit = event => {
   event.preventDefault();
   void sync({ action: 'key', provider: get('key-provider').value, apiKey: get('secret').value });
+};
+get('speech-key').onsubmit = event => {
+  event.preventDefault();
+  void sync({ action: 'speechKey', provider: get('speech-provider').value, apiKey: get('speech-secret').value });
 };
 get('agent').onsubmit = event => {
   event.preventDefault();

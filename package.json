@@ -5,10 +5,13 @@
     "node": ">=26"
   },
   "scripts": {
+    "prestart": "node scripts/prepare_runtime.cjs",
     "start": "node server/scripts/main.js"
   },
   "dependencies": {
     "@aigameassistant/sdk": "file:server/scripts/sdk",
+    "@elevenlabs/elevenlabs-js": "2.84.0",
+    "dashscope-sdk-nodejs": "file:vendor/dashscope-sdk-nodejs-0.1.0.tgz",
     "tsx": "4.23.15",
     "zod": "4.6.7"
   },

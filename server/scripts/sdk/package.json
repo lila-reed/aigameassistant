@@ -6,6 +6,7 @@
     ".": "./index.ts",
     "./agents": "./agents.ts",
     "./search": "./search.ts",
+    "./speech": "./speech.ts",
     "./sqlite": "./sqlite.ts"
   }
 }
