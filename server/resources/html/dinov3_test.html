@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>运行测试 · 画面识别 · AI 游戏助手</title>
+  <link rel="stylesheet" href="/css/dinov3.css">
+  <script type="module" src="/scripts/browser/dinov3_test.js"></script>
+</head>
+<body>
+  <header>
+    <nav aria-label="画面识别">
+      <a href="/" class="back">← 游戏助手</a>
+      <strong>画面识别</strong>
+      <a href="/html/dinov3_train.html">样本训练</a>
+      <a href="/html/dinov3_test.html" aria-current="page">运行测试</a>
+    </nav>
+  </header>
+  <main>
+    <div class="heading">
+      <div><h1>运行测试</h1><p>用新截图验证分类效果，或共享游戏窗口连续识别。</p></div>
+      <div id="runtime"></div>
+    </div>
+    <div id="setup" hidden>
+      <strong>准备本地运行环境</strong>
+      <p>未安装 Python？请点击 <a class="python-download" href="https://www.python.org/downloads/windows/" target="_blank" rel="noopener noreferrer">Python 官方下载页 ↗</a>，选择 64 位 Python 3.12–3.14 安装。</p>
+      <p>安装后重新打开终端，在 <code>aigameassistant</code> 目录运行 <code>npm run setup:dinov3</code>，然后刷新本页。</p>
+    </div>
+    <p id="notice" role="status"></p>
+    <div class="workspace">
+      <section class="panel source">
+        <div id="source"></div>
+        <div class="source-foot"><span id="source-name"></span><button class="text" id="clear" hidden>清空预览</button></div>
+        <div class="actions run">
+          <label for="rate">采样频率</label>
+          <select id="rate">
+            <option value="0.5">每 2 秒 1 帧</option>
+            <option value="1" selected>每秒 1 帧</option>
+            <option value="2">每秒 2 帧</option>
+            <option value="4">每秒 4 帧</option>
+          </select>
+          <button id="once" disabled>识别一次</button>
+          <button class="primary" id="live" disabled>连续识别</button>
+        </div>
+      </section>
+      <section class="panel controls results">
+        <div class="row"><h2>识别结果</h2><span class="subtle" id="run-state">未运行</span></div>
+        <div class="row decision">
+          <div>
+            <p id="prediction" role="status">等待识别</p>
+            <p class="subtle" id="model-summary"></p>
+          </div>
+          <button id="annotate" hidden><img id="recognized" alt="" hidden><span>标注此帧</span></button>
+        </div>
+        <a id="train-link" href="/html/dinov3_train.html" hidden>前往样本训练 →</a>
+        <dl class="metrics">
+          <div><dt>后端耗时</dt><dd id="latency">—</dd></div>
+          <div><dt>实际帧率</dt><dd id="fps">—</dd></div>
+          <div><dt>已识别</dt><dd id="frames">0 帧</dd></div>
+        </dl>
+        <div class="row"><h3 id="score-type">余弦相似度</h3><span class="subtle">前 3 名</span></div>
+        <div id="ranking"><p class="subtle">完成识别后显示各标签的匹配程度。</p></div>
+        <div class="threshold">
+          <div class="row"><label for="threshold">默认阈值</label><output for="threshold" id="threshold-value">0.50</output></div>
+          <input type="range" id="threshold" min="0" max="1" value="0.5" step="0.01">
+          <p class="subtle">已单独设置阈值的标签优先使用自己的阈值。滑块仅影响本页，分数不代表概率。</p>
+        </div>
+      </section>
+    </div>
+    <section class="panel library">
+      <div class="row"><h2>最近识别</h2><button class="text" id="clear-history" hidden>清空记录</button></div>
+      <p class="empty" id="empty-list">本页会保留最近 10 帧。点击缩略图可补充标注，刷新后记录清空。</p>
+      <div class="history" hidden>
+        <p class="subtle">点击缩略图可标注对应画面。最近 10 帧仅保留在本页，刷新后清空。</p>
+        <table>
+          <thead><tr><th>识别帧</th><th>采样时间</th><th>识别结果</th><th>最高分数</th><th>后端耗时</th><th>总耗时</th></tr></thead>
+          <tbody id="history"></tbody>
+        </table>
+      </div>
+    </section>
+    <footer>仅识别所选画面，不控制游戏。测试帧只在手动加入样本库后保存。</footer>
+  </main>
+  <dialog id="editor" aria-labelledby="editor-title">
+    <div class="row"><h2 id="editor-title">标注识别帧</h2><button class="text" id="close">关闭</button></div>
+    <img id="sample-image" alt="选中识别帧的实际画面">
+    <form id="edit" autocomplete="off">
+      <label for="new-label">正确的画面标签</label>
+      <div class="actions label-entry">
+        <input id="new-label" maxlength="32" placeholder="搜索或新建标签">
+        <button type="button" id="include-label">＋ 选中</button>
+      </div>
+      <div class="chips chosen" id="edit-chosen" aria-label="已选标签"></div>
+      <div class="picker" id="edit-labels" aria-label="多选标签"></div>
+      <p class="subtle">加入后，请回到样本训练页重新训练分类器。</p>
+      <p class="error" role="alert" id="edit-error"></p>
+      <button class="primary wide" id="save">加入样本库</button>
+    </form>
+  </dialog>
+</body>
+</html>

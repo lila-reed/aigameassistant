@@ -10,6 +10,7 @@ import { openDatabase } from './database.js';
 import { PluginHost } from './plugin_host.js';
 import { loadPlugins } from './catalog.js';
 import { route } from './http.js';
+import { DinoService } from './dinov3/service.js';
 import config from '../../config/main.json' with { type: 'json' };
 
 const HOST = '127.0.0.1';
@@ -20,9 +21,10 @@ export async function start() {
   const port = Number(process.env.PORT ?? config.port);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('端口无效');
   const host = new PluginHost(loadPlugins(config.plugins), config.disabledPlugins);
+  const dino = new DinoService();
   const log = getLogManager();
   const server = createServer((request, response) => runWithLogRequestId(randomUUID(), () => {
-    void route(host, request, response).catch(error => {
+    void route(host, dino, request, response).catch(error => {
       log.error('application', '请求处理失败', { error });
       if (!response.headersSent) response.writeHead(500);
       response.end();
@@ -35,8 +37,10 @@ export async function start() {
     if (closing) return;
     closing = true;
     if (server.listening) await new Promise<void>(resolve => server.close(() => resolve()));
-    try { await host.stop(); }
-    finally {
+    try {
+      try { await host.stop(); }
+      finally { await dino.close(); }
+    } finally {
       try { await agents?.stop(); }
       finally {
         database?.close();

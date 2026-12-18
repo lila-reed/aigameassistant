@@ -5,6 +5,7 @@
     "node": ">=26"
   },
   "scripts": {
+    "setup:dinov3": "node scripts/setup_dinov3.cjs",
     "prestart": "node scripts/prepare_runtime.cjs",
     "start": "node server/scripts/main.js"
   },

@@ -36,7 +36,7 @@ export class PluginHost {
     const roots = new Set<string>();
     for (const plugin of plugins) {
       if (!/^[a-z0-9_-]+$/.test(plugin.id) || ids.has(plugin.id) || roots.has(plugin.root) ||
-          !/^\/api\/[a-z0-9_-]+$/.test(plugin.root) || ['/api/assistants','/api/settings'].includes(plugin.root)) {
+          !/^\/api\/[a-z0-9_-]+$/.test(plugin.root) || ['/api/assistants', '/api/settings', '/api/dinov3'].includes(plugin.root)) {
         throw new Error('游戏标识或路由冲突 ' + plugin.id);
       }
       ids.add(plugin.id);

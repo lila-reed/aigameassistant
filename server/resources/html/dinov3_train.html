@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>样本训练 · 画面识别 · AI 游戏助手</title>
+  <link rel="stylesheet" href="/css/dinov3.css">
+  <script type="module" src="/scripts/browser/dinov3_train.js"></script>
+</head>
+<body>
+  <header>
+    <nav aria-label="画面识别">
+      <a href="/" class="back">← 游戏助手</a>
+      <strong>画面识别</strong>
+      <a href="/html/dinov3_train.html" aria-current="page">样本训练</a>
+      <a href="/html/dinov3_test.html">运行测试</a>
+    </nav>
+  </header>
+  <main>
+    <div class="heading">
+      <div><h1>样本训练</h1><p>采集游戏画面，标注场景并验证识别效果。</p></div>
+      <div id="runtime"></div>
+    </div>
+    <div id="setup" hidden>
+      <strong>准备本地运行环境</strong>
+      <p>未安装 Python？请点击 <a class="python-download" href="https://www.python.org/downloads/windows/" target="_blank" rel="noopener noreferrer">Python 官方下载页 ↗</a>，选择 64 位 Python 3.12–3.14 安装。</p>
+      <p>安装后重新打开终端，在 <code>aigameassistant</code> 目录运行 <code>npm run setup:dinov3</code>，然后刷新本页。</p>
+    </div>
+    <div class="studio-tabs" role="navigation" aria-label="训练工具">
+      <a href="#capture" aria-current="page">采集与训练</a>
+      <a href="#tags">标签管理 <span id="tag-count">0</span></a>
+      <a href="#photos">共享图库</a>
+      <a href="#samples">样本库 <span id="library-count">0</span></a>
+      <a href="#assessment">训练评估</a>
+    </div>
+    <p id="notice" role="status"></p>
+    <div data-view="capture">
+      <div class="workspace">
+        <section class="panel source">
+          <div id="source"></div>
+          <button id="process" hidden aria-expanded="false" aria-controls="process-panel">进程截图</button>
+          <div id="process-panel" hidden>
+            <div class="actions">
+              <select id="target" aria-label="选择目标进程窗口"></select>
+              <button id="reload" title="刷新窗口列表">刷新</button>
+            </div>
+            <div class="actions">
+              <button id="snap">截取一帧</button>
+              <select id="interval" aria-label="定时截图间隔">
+                <option value="3">每 3 秒</option>
+                <option value="5" selected>每 5 秒</option>
+                <option value="10">每 10 秒</option>
+              </select>
+              <button id="collect">定时采集</button>
+            </div>
+            <p class="subtle" id="capture-status" role="status"></p>
+          </div>
+          <div class="actions crop-actions">
+            <button id="crop-source" disabled>框选分组区域</button>
+            <span class="subtle">用当前画面设置，训练和识别使用同一范围。</span>
+          </div>
+          <div id="captures" hidden></div>
+          <div class="source-foot"><span id="source-name"></span><button class="text" id="clear" hidden>清空预览</button></div>
+        </section>
+        <section class="panel controls">
+          <div class="row">
+            <h2>标注画面</h2>
+            <a class="minor" href="#tags">管理标签 →</a>
+          </div>
+          <form id="annotation" autocomplete="off">
+            <div class="actions label-entry">
+              <input id="label" maxlength="32" aria-label="搜索或新建标签" placeholder="搜索或新建标签">
+              <button type="button" id="save-label">＋ 添加标签</button>
+            </div>
+            <div id="chosen" class="chips chosen" aria-label="已选标签"></div>
+            <div id="suggestions" class="picker" aria-label="可选标签"></div>
+            <p id="selection-hint" class="subtle">可多选，再次点击取消。</p>
+            <div class="actions">
+              <select id="destination" aria-label="样本用途"><option value="train">训练集</option><option value="validation">验证集</option><option value="gallery">仅存入共享图库</option></select>
+              <button class="primary wide" id="add" disabled>加入样本库</button>
+              <button type="button" id="cancel-import" class="danger" hidden>停止导入</button>
+            </div>
+          </form>
+        </section>
+      </div>
+      <section class="panel trainer">
+        <div class="trainer-info">
+          <div class="actions"><h2>训练分类器</h2><span id="trained" class="subtle">未训练</span></div>
+          <p class="summary" id="summary"></p>
+          <p id="guide" class="subtle"></p>
+          <progress id="progress" max="1" value="0" hidden></progress>
+        </div>
+        <div class="trainer-options">
+          <label>分类方法<select id="method"><option value="centroid">余弦中心</option><option value="linear">线性判别</option></select></label>
+          <label>训练方式<select id="training-mode"><option value="incremental">增量训练</option><option value="full">全量重算</option></select></label>
+          <label>默认阈值<input type="number" id="default-threshold" value="0.50" min="0" max="1" step="0.01" required></label>
+        </div>
+        <div class="train-actions">
+          <button id="train" class="primary" disabled>开始训练</button>
+          <button id="cancel" class="danger" hidden>取消训练</button>
+          <a href="#assessment" id="test" hidden>查看评估 →</a>
+        </div>
+        <p id="method-tip" class="subtle"></p>
+      </section>
+    </div>
+
+    <section class="panel manager" data-view="tags" hidden>
+      <div class="row section-head">
+        <div><h2>标签管理</h2><p class="subtle" id="tag-summary"></p></div>
+        <div class="actions">
+          <button id="import-tags">批量创建标签</button>
+          <button id="create-group">＋ 新建分组</button>
+          <button id="create-tag" class="primary">＋ 新建标签</button>
+        </div>
+      </div>
+      <div class="filters">
+        <input type="search" id="tag-search" aria-label="搜索标签或分组" placeholder="搜索标签或分组" maxlength="32">
+        <select id="tag-filter" aria-label="按分组查看标签"></select>
+        <select id="tag-sort" aria-label="标签排序">
+          <option value="manual">手动排序</option><option value="name">按名称</option>
+          <option value="more">样本从多到少</option><option value="less">样本从少到多</option>
+          <option value="threshold">按阈值</option>
+        </select>
+        <button id="fold" class="text">全部折叠</button>
+      </div>
+      <div id="tag-groups"></div>
+      <p class="empty" id="no-tags">还没有标签。先创建分组或直接添加标签。</p>
+    </section>
+
+    <section class="panel" data-view="photos" hidden>
+      <div class="row section-head">
+        <div><h2>共享图库 <span id="photo-count" class="count"></span></h2>
+          <p class="subtle">原图只保存一份。选择图片，使用当前分类器的标签重新标注。</p>
+        </div>
+        <div class="actions">
+          <label class="check"><input type="checkbox" id="unused">只看当前未使用</label>
+          <button id="reload-photos">刷新</button>
+          <a href="#capture" class="minor">＋ 导入图片</a>
+        </div>
+      </div>
+      <div class="batch-bar photo-bar">
+        <label class="check"><input type="checkbox" id="photo-all">全选本页未使用图片</label>
+        <span class="subtle" id="photo-picked" role="status"></span>
+        <button id="photo-clear" class="text" hidden>清空选择</button>
+        <button id="photo-delete" class="danger" hidden>删除原图</button>
+        <button id="photo-crop" disabled>框选分组区域</button>
+        <button id="photo-assign" class="primary" disabled>标注并加入样本库</button>
+      </div>
+      <p class="empty" id="photo-empty"></p>
+      <div class="gallery" id="photos"></div>
+      <div class="pager">
+        <button id="photo-prev">上一页</button><span id="photo-page"></span><button id="photo-next">下一页</button>
+      </div>
+    </section>
+
+    <section class="panel sample-panel" data-view="samples" hidden>
+      <div class="row section-head">
+        <div><h2>样本库 <span class="count" id="count">0</span></h2>
+          <p class="subtle" id="library-summary"></p></div>
+        <a href="#capture" class="minor">＋ 采集样本</a>
+      </div>
+      <div class="filters">
+        <select id="group-filter" aria-label="筛选分组"></select>
+        <select id="filter" aria-label="筛选标签"></select>
+        <select id="split" aria-label="筛选数据集">
+          <option value="">全部用途</option><option value="train">训练集</option><option value="validation">验证集</option>
+        </select>
+        <select id="mistakes" aria-label="筛选评估结果">
+          <option value="">全部结果</option><option value="1">仅看错例</option>
+        </select>
+        <select id="order" aria-label="样本排序"><option value="new">最新加入</option><option value="old">最早加入</option></select>
+        <button id="reset" class="text">重置</button>
+        <button id="error-focus" hidden></button>
+      </div>
+      <div class="batch-bar">
+        <label class="check"><input id="page-check" type="checkbox">本页全选</label>
+        <span id="picked" class="subtle" role="status"></span>
+        <button id="unselect" class="text" hidden>清空选择</button>
+        <div class="actions" id="bulk" hidden>
+          <select id="operation" aria-label="批量操作">
+            <option value="add">添加标签</option><option value="remove">移除标签</option>
+            <option value="validation">移到验证集</option><option value="train">移到训练集</option>
+            <option value="delete">从分类器移除</option>
+          </select>
+          <select id="batch-label" aria-label="批量修改的标签"></select>
+          <button id="apply" class="primary">应用</button>
+        </div>
+      </div>
+      <p class="empty" id="empty-list">还没有样本，先在采集与训练页加入截图。</p>
+      <div class="gallery" id="gallery"></div>
+      <div class="pager">
+        <select id="page-size" aria-label="每页样本数"><option value="24">每页 24 张</option><option value="48">每页 48 张</option><option value="96">每页 96 张</option></select>
+        <button id="prev">上一页</button>
+        <form id="page-form"><input id="page" type="number" min="1" value="1" aria-label="跳转到页" required><span id="pages">/ 1</span></form>
+        <button id="next">下一页</button>
+      </div>
+    </section>
+
+    <section class="panel assessment" data-view="assessment" hidden>
+      <div class="row section-head">
+        <div><h2>训练评估</h2><p id="report-meta" class="subtle"></p></div>
+        <div class="actions"><a href="/api/dinov3/export" class="download" id="export" download hidden>导出分类器 ↓</a><a href="/html/dinov3_test.html" class="download test-link">运行测试 →</a></div>
+      </div>
+      <p id="report-empty" class="empty"></p>
+      <div id="report" hidden>
+        <dl id="measures"></dl>
+        <div class="report-note"><p id="method-description"></p><p id="report-note"></p></div>
+        <div class="row section-head">
+          <h3>各标签表现</h3>
+          <div class="actions"><button id="review-errors">查看错例</button><button id="download-metrics">导出指标</button></div>
+        </div>
+        <div class="filters">
+          <input type="search" id="metric-search" placeholder="搜索标签" aria-label="搜索评估标签">
+          <select id="metric-order" aria-label="指标排序">
+            <option value="f1">F1 从低到高</option><option value="fn">漏判最多</option><option value="fp">误报最多</option>
+            <option value="training">训练样本最少</option><option value="support">评估正例最多</option><option value="name">按名称</option>
+          </select>
+          <span class="subtle" id="metric-count"></span>
+        </div>
+        <div class="metrics-scroll">
+          <table><thead><tr><th>标签</th><th>训练数</th><th>评估正例</th><th>命中</th><th>误报</th><th>漏判</th><th>精确率</th><th>召回率</th><th>F1</th><th>阈值</th></tr></thead>
+            <tbody id="metric-rows"></tbody>
+          </table>
+        </div>
+        <p class="subtle">点击标签查看样本，点击误报或漏判次数查看对应错例。分母为零时显示「—」。样本过少或相邻帧过多会影响评估可靠性。</p>
+      </div>
+    </section>
+    <footer>画面仅在本机处理。DINOv3 权重保持冻结，训练仅更新分类器。</footer>
+  </main>
+  <dialog id="assignment" aria-labelledby="assignment-title">
+    <h2 id="assignment-title">标注所选图片</h2>
+    <p class="subtle" id="assignment-summary"></p>
+    <div class="actions label-entry">
+      <input type="search" id="photo-search" maxlength="32" aria-label="搜索或新建当前分类器的标签" placeholder="搜索分组或新建标签">
+      <button id="photo-include">＋ 选中</button>
+    </div>
+    <div class="chips chosen" id="photo-chosen"></div>
+    <div class="picker" id="photo-labels"></div>
+    <p class="error" id="assignment-error" role="alert"></p>
+    <div class="row">
+      <select id="photo-split" aria-label="所选图片用途"><option value="train">训练集</option><option value="validation">验证集</option></select>
+      <div class="actions"><button id="assignment-close">取消</button><button class="primary" id="assignment-save">加入样本库</button></div>
+    </div>
+  </dialog>
+  <dialog id="crop-dialog" aria-labelledby="crop-title">
+    <div class="row section-head">
+      <h2 id="crop-title">框选识别区域</h2>
+      <div class="actions" id="crop-target">
+        <select id="crop-group" aria-label="目标分组"></select>
+        <input id="crop-name" maxlength="32" aria-label="新分组名称" placeholder="新分组名称">
+      </div>
+    </div>
+    <p class="subtle">在画面上拖动鼠标框选。范围按比例保存，对本组所有标签生效。更改范围后需要重新训练。</p>
+    <div id="crop-stage"><img id="crop-image" alt="框选参考画面" draggable="false"><div id="crop-box" hidden></div></div>
+    <div id="crop-info" class="subtle" role="status"></div>
+    <p class="error" id="crop-error" role="alert"></p>
+    <div class="row">
+      <button id="crop-reset">使用整图</button>
+      <div class="actions"><button id="crop-close">取消</button><button class="primary" id="crop-save">保存区域</button></div>
+    </div>
+  </dialog>
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <form id="settings-form" autocomplete="off">
+      <h2 id="settings-title"></h2>
+      <label id="name-field" class="field">名称<input id="setting-name" maxlength="32" required></label>
+      <label id="names-field" class="field" hidden>标签清单
+        <textarea id="setting-names" rows="6" placeholder="每行输入一个标签"></textarea>
+      </label>
+      <label id="category-field" class="field">所属分组<select id="setting-category"></select></label>
+      <label id="exclusive-field" class="field">选择方式<select id="setting-exclusive"><option value="multi">多选</option><option value="single">单选</option></select></label>
+      <div id="region-field" hidden>
+        <h3>识别区域</h3><p class="subtle" id="setting-region"></p>
+        <div class="actions"><button type="button" id="edit-region">从当前画面框选</button><button type="button" class="text" id="reset-region">使用整图</button></div>
+      </div>
+      <label id="threshold-field" class="field">独立识别阈值<input type="number" id="setting-threshold" placeholder="留空使用默认阈值" min="0" max="1" step="0.01"></label>
+      <p class="subtle" id="setting-help"></p>
+      <p class="error" role="alert" id="setting-error"></p>
+      <div class="row">
+        <button type="button" id="remove-setting" class="danger">删除</button>
+        <div class="actions"><button type="button" id="dismiss">取消</button><button class="primary" id="save-setting">保存</button></div>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="editor" aria-labelledby="editor-title">
+    <div class="row"><h2 id="editor-title">编辑样本</h2><button class="text" id="close">关闭</button></div>
+    <img id="sample-image" alt="选中的样本">
+    <form id="edit" autocomplete="off">
+      <p id="review" hidden></p>
+      <label for="new-label">画面标签（可多选，再点取消）</label>
+      <div class="actions label-entry">
+        <input id="new-label" maxlength="32" placeholder="搜索或新建标签">
+        <button type="button" id="include-label">＋ 选中</button>
+      </div>
+      <div class="chips chosen" id="edit-chosen" aria-label="已选标签"></div>
+      <div class="picker" id="edit-labels" aria-label="多选标签"></div>
+      <p class="subtle">更改样本后需重新训练，已提取的画面特征会保留。</p>
+      <p class="error" role="alert" id="edit-error"></p>
+      <div class="row"><button type="button" class="danger" id="delete">从分类器移除</button><button class="primary" id="save">保存标签</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

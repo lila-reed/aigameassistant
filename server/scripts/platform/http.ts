@@ -3,10 +3,19 @@ import { realpath, readFile } from 'node:fs/promises';
 import { extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { settingsApi } from './settings_api.js';
+import { dinoApi } from './dinov3/api.js';
+import type { DinoService } from './dinov3/service.js';
 import type { PluginHost } from './plugin_host.js';
 
 const PUBLIC_ROOT = fileURLToPath(new URL('../../resources/', import.meta.url));
-const HOME = new Set(['/index.html', '/css/home.css', '/scripts/browser/home.js', '/html/settings.html', '/css/settings.css', '/scripts/browser/settings.js']);
+const HOME = new Set([
+  '/index.html', '/css/home.css', '/scripts/browser/home.js',
+  '/html/settings.html', '/css/settings.css', '/scripts/browser/settings.js',
+  '/html/dinov3_train.html', '/html/dinov3_test.html', '/css/dinov3.css',
+  '/scripts/browser/dinov3.js', '/scripts/browser/dinov3_train.js', '/scripts/browser/dinov3_test.js',
+  '/scripts/browser/dinov3_crop.js', '/scripts/browser/dinov3_gallery.js',
+  '/scripts/browser/dinov3_labels.js', '/scripts/browser/dinov3_library.js',
+]);
 const TYPES = new Map([
   ['.html', 'text/html; charset=utf-8'], ['.css', 'text/css; charset=utf-8'],
   ['.js', 'text/javascript; charset=utf-8'], ['.json', 'application/json; charset=utf-8'],
@@ -36,13 +45,16 @@ async function resource(host: PluginHost, pathname: string, response: ServerResp
   response.writeHead(200, { 'Content-Type': type }).end(body);
 }
 
-export async function route(host: PluginHost, request: IncomingMessage, response: ServerResponse) {
+export async function route(host: PluginHost, dino: DinoService, request: IncomingMessage, response: ServerResponse) {
   response.setHeader('X-Content-Type-Options', 'nosniff');
   response.setHeader('X-Frame-Options', 'DENY');
   response.setHeader('Cache-Control', 'no-store');
   if (!allowed(request)) return response.writeHead(403).end();
   const url = URL.parse(request.url ?? '/', 'http://' + request.headers.host);
   if (!url || url.origin !== 'http://' + request.headers.host) return response.writeHead(400).end();
+  if (url.pathname === '/api/dinov3' || url.pathname.startsWith('/api/dinov3/')) {
+    return dinoApi(dino, request, url, response);
+  }
   if (url.pathname === '/api/settings') {
     response.setHeader('Content-Type', 'application/json; charset=utf-8');
     try {

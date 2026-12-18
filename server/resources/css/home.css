@@ -7,6 +7,12 @@ header { display: flex; align-items: center; gap: 12px; padding: 26px 0; font-si
 #status.online::before { background: #1da67e; box-shadow: 0 0 0 4px #ddf1e9; }
 .settings { color: #116b59; font-size: 14px; text-decoration: none; border: 1px solid #abcac1; padding: 5px 12px; border-radius: 10px; }
 .settings:hover { background: #deefea; }
+.vision { display: inline-flex; align-items: center; gap: 6px; }
+@media(max-width: 550px) {
+  header { flex-wrap: wrap; }
+  .settings { font-size: 13px; padding-inline: 8px; }
+  .vision svg { display: none; }
+}
 @media(max-width: 490px) { #status { font-size: 0 !important; gap: 0; } }
 main { padding: clamp(36px, 8vh, 86px) 0; }
 h1, h2, p { margin: 0; }
