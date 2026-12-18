@@ -7,3 +7,5 @@ node_modules/
 *.dll
 *.exe
 *.pdb
+
+!/vendor/dashscope-sdk-nodejs-*.tgz

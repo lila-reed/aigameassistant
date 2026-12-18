@@ -63,5 +63,19 @@
       </form>
     </section>
   </main>
+  <dialog id="voice-dialog" aria-labelledby="voice-title">
+    <div class="voice-heading">
+      <h2 id="voice-title"></h2>
+      <button type="button" id="voice-close">关闭</button>
+    </div>
+    <p>选择可用的千问自定义音色。名称只保存在本地，供各助手使用。</p>
+    <form id="voice-form">
+      <label>云端音色<select id="voice-id" required></select></label>
+      <button type="button" id="voice-refresh">刷新</button>
+      <label>显示名称<input id="voice-name" required maxlength="64" placeholder="输入易于识别的名称"></label>
+      <button id="voice-save">添加音色</button>
+    </form>
+    <p id="voice-status" role="status"></p>
+  </dialog>
 </body>
 </html>

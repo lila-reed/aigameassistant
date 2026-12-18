@@ -9,6 +9,8 @@
 1. 打开[系统设置](http://127.0.0.1:3100/html/settings.html)，选择 LLM 服务商并保存 API Key。密钥按服务商加密入库，页面只显示记录编号和时间。使用相同数据库的主站与助手共用密钥，删除会同时影响两端。
 2. 在同页填写 Agent 名称、服务商和模型。在各插件管理页选择所需模型。选择保存在服务器，旧版浏览器本地选择需重新指定一次。
 3. 在「语音合成」中选择 ElevenLabs 或千问 Qwen TTS，保存或删除该服务商的 API Key。千问使用阿里云百炼密钥。语音密钥与模型密钥分开管理，默认使用该服务商最新添加的一条。保存时不会调用合成服务。
+   - 点击千问密钥旁的「音色管理」，选择云端可用的 Qwen Audio TTS 自定义音色，填写显示名称并添加。在助手的语音设置中刷新列表并选择千问即可看到。再次保存同一音色可改名。
+   - 导入的音色自动使用对应密钥和云端目标模型。同一音色由多条密钥导入时，优先使用编号较新的密钥。删除密钥会一并删除关联的本地记录，云端音色不受影响。
 4. 在系统设置的「网络搜索」中新增或编辑连接。每条 GLM 连接单独保存密钥，编辑时留空可保留。新增后在「当前连接」中选择并应用，也可选择「关闭搜索」。删除启用中的连接会关闭搜索。
 5. 使用可选的 Codex 订阅时，在 `server/lilanode/server/config/agents/codex_accounts.json` 中开放对应的 `webEnabled`，在助手根目录执行 `node --require ./scripts/data_root.cjs --import tsx server/lilanode/server/scripts/agent_tools/codex/account_cli.ts login <账号ID>` 完成登录。
 

@@ -44,6 +44,13 @@ function list(id, rows, describe, remove) {
     const item = document.createElement('li');
     const label = describe(row);
     item.textContent = label;
+    if (id === 'speech-keys' && row.provider === 'qwen') {
+      const manage = document.createElement('button');
+      manage.className = 'manage-voices';
+      manage.textContent = '音色管理';
+      manage.onclick = () => openVoices(row.id);
+      item.append(manage);
+    }
     const button = document.createElement('button');
     button.textContent = '删除';
     button.onclick = () => {
@@ -85,17 +92,22 @@ function render(editId) {
   editSearch();
 }
 
+async function requestSettings(change) {
+  const response = await fetch('/api/settings', {
+    credentials: 'omit', cache: 'no-store',
+    ...(change && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) }),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error);
+  return result;
+}
+
 async function sync(change) {
   if (busy) return;
   busy = true;
   document.querySelectorAll('button').forEach(button => button.disabled = true);
   try {
-    const response = await fetch('/api/settings', {
-      credentials: 'omit', cache: 'no-store',
-      ...(change && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) }),
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error);
+    const result = await requestSettings(change);
     const searchChange = change?.change;
     const savedId = searchChange?.action === 'save'
       ? searchChange.id ?? result.searchEntries.entries.at(-1).id : undefined;
@@ -158,4 +170,73 @@ get('search').onsubmit = event => {
   const value = { name: get('search-name').value.trim(), settings };
   void sync({ action: 'search', change: { action: 'save', id: entry?.id, value } });
 };
+let voiceRevision = 0;
+function openVoices(id) {
+  const dialog = get('voice-dialog'), select = get('voice-id'), name = get('voice-name');
+  const revision = ++voiceRevision;
+  const active = () => dialog.open && revision === voiceRevision;
+  const status = get('voice-status'), save = get('voice-save'), refresh = get('voice-refresh');
+  let rows = [];
+  function note(text, error = false) {
+    status.textContent = text;
+    status.classList.toggle('error', error);
+  }
+  function lock(pending) {
+    refresh.disabled = pending;
+    select.disabled = name.disabled = save.disabled = pending || !rows.length;
+  }
+  function choose() {
+    const row = rows[select.selectedIndex];
+    name.value = row?.name ?? '';
+    save.textContent = row?.name ? '保存名称' : '添加音色';
+    note(row ? row.id + ' · ' + row.model : '此密钥暂无可用的千问自定义音色。');
+  }
+  async function load() {
+    rows = [];
+    select.replaceChildren();
+    name.value = '';
+    lock(true);
+    note('正在查询云端音色…');
+    try {
+      const result = await requestSettings({ action: 'listQwenVoices', id });
+      if (!active()) return;
+      rows = result.voices;
+      select.replaceChildren(...rows.map(option));
+      choose();
+    } catch {
+      if (active()) note('查询失败，请检查千问密钥和网络后刷新。', true);
+    } finally {
+      if (active()) lock(false);
+    }
+  }
+  function option(row) {
+    return new Option(row.name ? row.name + ' · ' + row.id : row.id, row.id);
+  }
+  get('voice-title').textContent = '千问音色管理 · 密钥 #' + id;
+  get('voice-close').onclick = () => dialog.close();
+  refresh.onclick = load;
+  select.onchange = choose;
+  get('voice-form').onsubmit = async event => {
+    event.preventDefault();
+    const row = rows[select.selectedIndex], value = name.value.trim();
+    if (!value) return note('请输入显示名称。', true);
+    lock(true);
+    note('正在核对并保存音色…');
+    try {
+      await requestSettings({ action: 'saveQwenVoice', id, voice: row.id, name: value });
+      if (!active()) return;
+      row.name = value;
+      select.selectedOptions[0].textContent = option(row).textContent;
+      choose();
+      note('已保存「' + value + '」。请在助手语音设置中刷新音色列表。');
+    } catch {
+      if (active()) note('保存失败，请刷新并确认该音色仍可用。', true);
+    } finally {
+      if (active()) lock(false);
+    }
+  };
+  dialog.showModal();
+  void load();
+}
+
 await sync();

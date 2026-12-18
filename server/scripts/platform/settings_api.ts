@@ -7,6 +7,7 @@ import { SEARCH_ENTRY, searchEntries, searchSettings } from '../../lilanode/serv
 import { changeLocalSearchEntry } from './search_entries.js';
 import { agentSettings } from './agent_settings.js';
 import { speechNamespace, speechProviders } from './speech_keys.js';
+import { manageQwenVoices } from './qwen_cloud.js';
 
 const text = z.string().trim().min(1).max(200).regex(/^[^\x00-\x1f\x7f]+$/);
 const id = z.int().positive();
@@ -14,6 +15,8 @@ const apiKey = z.string().trim().min(1).max(8192).regex(/^[!-~]+$/);
 const speechProvider = z.enum(speechProviders.map(row => row.id));
 const speechIds = new Map(speechProviders.map(row => [speechNamespace(row.id), row.id]));
 const changes = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('listQwenVoices'), id }),
+  z.strictObject({ action: z.literal('saveQwenVoice'), id, voice: text.max(160).regex(/^[\w.-]+$/), name: text.max(64) }),
   z.strictObject({ action: z.literal('speechKey'), provider: speechProvider, apiKey }),
   z.strictObject({ action: z.literal('deleteSpeechKey'), provider: speechProvider, id }),
   z.strictObject({ action: z.literal('key'), provider: text, apiKey }),
@@ -63,6 +66,10 @@ export async function settingsApi(request: IncomingMessage) {
   const result = changes.safeParse(JSON.parse(Buffer.concat(chunks).toString('utf8')));
   if (!result.success) return;
   const change = result.data;
+  if (change.action === 'listQwenVoices' || change.action === 'saveQwenVoice') {
+    if (!models.keyIds(speechNamespace('qwen')).includes(change.id)) return;
+    return manageQwenVoices(change);
+  }
   if (change.action === 'search') {
     if (!changeLocalSearchEntry(change.change)) return;
   } else if (change.action === 'deleteAgent') {
