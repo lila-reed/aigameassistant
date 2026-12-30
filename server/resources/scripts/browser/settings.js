@@ -9,6 +9,98 @@ function message(text, error = false) {
 
 function providerChanged() {
   get('model').value = data.providers.find(row => row.id === get('provider').value)?.model ?? '';
+  subscriptionHint();
+}
+
+function subscriptionHint() {
+  const sub = data.providers.find(row => row.id === get('provider').value && row.subscription);
+  const hint = get('subscription-hint');
+  hint.hidden = !sub;
+  hint.textContent = sub ? (sub.loggedIn ? '已登录。' : '尚未登录，保存后需在上方登录才能使用。') +
+    '使用 Codex SDK 订阅。模型名填 default 可由 Codex 自动选择。' : '';
+}
+
+function selectSubscription(id) {
+  get('provider').value = id;
+  providerChanged();
+  get('model').focus();
+  get('model').select();
+}
+
+function renderSubscriptions(providers, agents) {
+  const list = get('subscriptions');
+  list.replaceChildren();
+  for (const sub of providers.filter(row => row.subscription)) {
+    const item = document.createElement('li');
+    const label = document.createElement('span');
+    label.textContent = sub.name + (sub.loggedIn ? ' · 已登录' : ' · 未登录');
+    const connect = document.createElement('button');
+    connect.className = 'connect';
+    connect.textContent = sub.loggedIn ? '配置 Agent' : '登录 ChatGPT';
+    connect.onclick = () => sub.loggedIn ? selectSubscription(sub.id) : login(sub);
+    item.append(label, connect);
+    if (!sub.configured) {
+      const remove = document.createElement('button');
+      remove.textContent = '移除';
+      remove.onclick = () => {
+        if (agents.some(agent => agent.provider === sub.id)) return message('请先删除使用此订阅的 Agent 配置。', true);
+        if (confirm('退出并移除助手中的「' + sub.name + '」？')) void sync({action:'removeSubscription', provider:sub.id});
+      };
+      item.append(remove);
+    }
+    list.append(item);
+  }
+}
+
+const dialog = get('codex-login');
+let loginSession;
+function cancelLogin() {
+  const task = loginSession?.task;
+  loginSession = undefined;
+  get('login-code').textContent = '';
+  dialog.close();
+  if (task) void requestSettings({action:'cancelLogin', task}, true).catch(() => {});
+}
+get('cancel-login').onclick = cancelLogin;
+dialog.oncancel = cancelLogin;
+window.addEventListener('pagehide', () => { if (loginSession) cancelLogin(); });
+
+async function login(sub) {
+  const session = loginSession = {};
+  get('login-title').textContent = '登录 ' + sub.name;
+  get('login-status').textContent = '正在请求设备验证码…';
+  get('login-device').hidden = true;
+  dialog.showModal();
+  try {
+    let status = await requestSettings({action:'loginSubscription', provider:sub.id});
+    session.task = status.task;
+    if (session !== loginSession) {
+      if (session.task) await requestSettings({action:'cancelLogin', task:session.task});
+      return;
+    }
+    while (session === loginSession) {
+      if (status.state === 'success') {
+        session.task = undefined;
+        cancelLogin();
+        await sync();
+        if (data.providers.some(row => row.id === sub.id && row.loggedIn)) selectSubscription(sub.id);
+        return;
+      }
+      if (status.state === 'failed') throw Error('设备登录失败或已过期，请检查网络和是否有其他登录任务，再重试。');
+      if (status.state === 'waiting') {
+        get('login-status').textContent = '等待你在浏览器完成授权…';
+        get('login-code').textContent = status.code;
+        get('login-device').hidden = false;
+      }
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      if (session !== loginSession) return;
+      status = await requestSettings({action:'loginStatus', task:session.task});
+    }
+  } catch (error) {
+    if (session !== loginSession) return;
+    cancelLogin();
+    message(error.message, true);
+  }
 }
 
 function selectedEntry() {
@@ -36,6 +128,44 @@ function engineChanged() {
   get('cache-field').hidden = get('engine').value !== 'codex';
 }
 
+function addConnectionTest(item, agent) {
+  const connections = agent.connections ?? [];
+  if (!connections.length) return;
+  const select = document.createElement('select');
+  select.setAttribute('aria-label', agent.name + ' 的测试连接');
+  connections.forEach(({runtime, keyId}, index) => {
+    const name = runtime === 'codex' ? 'Codex SDK' : 'Mastra';
+    select.add(new Option(name + (keyId ? ' · 密钥 #' + keyId : ' · 订阅'), String(index)));
+  });
+  const button = document.createElement('button');
+  button.className = 'connect';
+  button.textContent = '测试连接';
+  const feedback = document.createElement('output');
+  feedback.setAttribute('role', 'status');
+  select.onchange = () => { feedback.textContent = ''; };
+  button.onclick = async () => {
+    if (busy) return;
+    busy = true;
+    const connection = connections[select.selectedIndex];
+    const locked = [...document.querySelectorAll('button:enabled, #agents select:enabled')];
+    locked.forEach(control => control.disabled = true);
+    feedback.className = '';
+    feedback.textContent = '正在等待模型回复，最长 60 秒…';
+    try {
+      const result = await requestSettings({action:'testAgent',id:agent.id,...connection});
+      feedback.className = result.ok ? 'success' : 'error';
+      feedback.textContent = result.message + ' 用时 ' + (result.elapsedMs / 1000).toFixed(2) + ' 秒';
+    } catch {
+      feedback.className = 'error';
+      feedback.textContent = '测试请求失败，请检查本地服务并刷新配置。';
+    } finally {
+      locked.forEach(control => control.disabled = false);
+      busy = false;
+    }
+  };
+  item.append(select, button, feedback);
+}
+
 /** 只展示服务商、模型与密钥记录编号。 */
 function list(id, rows, describe, remove) {
   const container = get(id);
@@ -43,7 +173,10 @@ function list(id, rows, describe, remove) {
   for (const row of rows) {
     const item = document.createElement('li');
     const label = describe(row);
-    item.textContent = label;
+    const title = document.createElement('span');
+    title.textContent = label;
+    item.append(title);
+    if (id === 'agents') addConnectionTest(item, row);
     if (id === 'speech-keys' && row.provider === 'qwen') {
       const manage = document.createElement('button');
       manage.className = 'manage-voices';
@@ -69,10 +202,13 @@ function render(editId) {
     const select = get(id);
     const previous = select.value;
     select.replaceChildren(...choices
-      .map(row => new Option(row.name + (row.subscription ? ' · Codex 订阅' : ''), row.id)));
-    if (previous) select.value = previous;
+      .map(row => new Option(row.name + (row.subscription ? ' · Codex SDK 订阅' + (row.loggedIn ? '' : '（未登录）') : ''), row.id)));
+    if (choices.some(row => row.id === previous)) select.value = previous;
+    else if (id === 'provider') providerChanged();
   }
   if (!get('model').value) providerChanged();
+  subscriptionHint();
+  renderSubscriptions(providers, agents);
   list('keys', keys, row => name(row.provider) + ' · 密钥 #' + row.id + ' · ' + row.createdAt + ' UTC',
     row => ({ action: 'deleteKey', id: row.id, provider: row.provider }));
   list('speech-keys', speechKeys, row => {
@@ -80,7 +216,9 @@ function render(editId) {
     return provider.name + ' · 密钥 #' + row.id + ' · ' + row.createdAt + ' UTC';
   }, row => ({ action: 'deleteSpeechKey', id: row.id, provider: row.provider }));
   list('agents', agents, row => {
-    const available = providers.some(item => item.id === row.provider && item.subscription) || keys.some(key => key.provider === row.provider);
+    const sub = providers.find(item => item.id === row.provider && item.subscription);
+    if (sub) return [row.name, sub.name, row.model, sub.loggedIn ? 'Codex SDK 订阅' : '订阅未登录'].join(' · ');
+    const available = keys.some(key => key.provider === row.provider);
     return [row.name, name(row.provider), row.model].join(' · ') + (available ? '' : ' · 尚未配置连接');
   }, row => ({ action: 'deleteAgent', id: row.id }));
   const { entries, activeId } = searchEntries;
@@ -92,9 +230,9 @@ function render(editId) {
   editSearch();
 }
 
-async function requestSettings(change) {
+async function requestSettings(change, keepalive = false) {
   const response = await fetch('/api/settings', {
-    credentials: 'omit', cache: 'no-store',
+    credentials: 'omit', cache: 'no-store', keepalive,
     ...(change && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) }),
   });
   const result = await response.json();
@@ -119,6 +257,7 @@ async function sync(change) {
     }
     if (change?.action === 'speechKey') get('speech-secret').value = '';
     if (change?.action === 'agent') get('name').value = '';
+    if (change?.action === 'addSubscription') get('subscription-name').value = '';
     render(savedId);
     if (savedId && savedId !== data.searchEntries.activeId) {
       message('连接已保存，尚未启用。请在「当前连接」中选择并应用。');
@@ -134,6 +273,13 @@ async function sync(change) {
 }
 
 get('provider').onchange = providerChanged;
+get('refresh-subscriptions').onclick = () => sync();
+get('subscription').onsubmit = event => {
+  event.preventDefault();
+  const name = get('subscription-name').value.trim();
+  if (!name || data.providers.some(row => row.subscription && row.name === name)) return message('请填写未使用的账户名称。', true);
+  void sync({action:'addSubscription', name});
+};
 get('engine').onchange = engineChanged;
 get('search-entry').onchange = editSearch;
 get('activation').onsubmit = event => {

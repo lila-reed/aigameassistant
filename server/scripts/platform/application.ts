@@ -10,6 +10,8 @@ import { openDatabase } from './database.js';
 import { PluginHost } from './plugin_host.js';
 import { loadPlugins } from './catalog.js';
 import { route } from './http.js';
+import { subscriptionLogins } from './settings_api.js';
+import { stopAgentProbe } from './agent_probe.js';
 import { DinoService } from './dinov3/service.js';
 import config from '../../config/main.json' with { type: 'json' };
 
@@ -36,6 +38,8 @@ export async function start() {
   async function stop() {
     if (closing) return;
     closing = true;
+    subscriptionLogins.stop();
+    stopAgentProbe();
     if (server.listening) await new Promise<void>(resolve => server.close(() => resolve()));
     try {
       try { await host.stop(); }
@@ -54,11 +58,10 @@ export async function start() {
     await mkdir(APP_DIRECTORY, { recursive: true });
     await initializeLogManager({ directory: join(APP_DIRECTORY, 'logs'), fileName: 'server.log', maxFileSizeBytes: 10485760 });
     database = openDatabase();
-    if (host.entries.length) {
-      await initializeAgentManager({ storageDirectory: APP_DIRECTORY, loadGames: false });
-      agents = getAgentManager();
-      host.mount();
-    }
+    // 无插件时系统设置也可测试模型，临时运行时无需创建持久化会话库。
+    await initializeAgentManager({ storageDirectory: host.entries.length ? APP_DIRECTORY : ':memory:', loadGames: false });
+    agents = getAgentManager();
+    if (host.entries.length) host.mount();
     server.listen(port, HOST);
     await once(server, 'listening');
     const address = server.address();

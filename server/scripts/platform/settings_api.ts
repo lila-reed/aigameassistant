@@ -6,8 +6,23 @@ import { webSubscriptions, SUBSCRIPTION_PREFIX } from '../../lilanode/server/scr
 import { SEARCH_ENTRY, searchEntries, searchSettings } from '../../lilanode/server/scripts/agent_tools/search/settings.js';
 import { changeLocalSearchEntry } from './search_entries.js';
 import { agentSettings } from './agent_settings.js';
+import { agentConnections, probeAgent } from './agent_probe.js';
 import { speechNamespace, speechProviders } from './speech_keys.js';
 import { manageQwenVoices } from './qwen_cloud.js';
+import { randomUUID } from 'node:crypto';
+import { DeviceLoginManager } from '../../lilanode/server/scripts/agent_tools/codex/device_login.js';
+import { isChatGptLoggedIn, logoutWebSubscription } from '../../lilanode/server/scripts/agent_tools/codex/accounts.js';
+
+// 单用户平台。设备码只随持有随机任务编号的轮询返回，不进入设置快照。
+const LOCAL_OWNER = 1;
+export const subscriptionLogins = new DeviceLoginManager();
+let activeLogin: { account: string; task: string } | undefined;
+const removing = new Set<string>();
+function loggingIn(account: string) {
+  if (activeLogin?.account !== account) return false;
+  const status = subscriptionLogins.status(LOCAL_OWNER, activeLogin.task);
+  return status?.state === 'starting' || status?.state === 'waiting';
+}
 
 const text = z.string().trim().min(1).max(200).regex(/^[^\x00-\x1f\x7f]+$/);
 const id = z.int().positive();
@@ -15,6 +30,12 @@ const apiKey = z.string().trim().min(1).max(8192).regex(/^[!-~]+$/);
 const speechProvider = z.enum(speechProviders.map(row => row.id));
 const speechIds = new Map(speechProviders.map(row => [speechNamespace(row.id), row.id]));
 const changes = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('testAgent'), id, runtime: z.enum(['codex','mastra']), keyId: id.optional() }),
+  z.strictObject({ action: z.literal('addSubscription'), name: text.max(64) }),
+  z.strictObject({ action: z.literal('removeSubscription'), provider: text }),
+  z.strictObject({ action: z.literal('loginSubscription'), provider: text }),
+  z.strictObject({ action: z.literal('loginStatus'), task: z.uuid() }),
+  z.strictObject({ action: z.literal('cancelLogin'), task: z.uuid() }),
   z.strictObject({ action: z.literal('listQwenVoices'), id }),
   z.strictObject({ action: z.literal('saveQwenVoice'), id, voice: text.max(160).regex(/^[\w.-]+$/), name: text.max(64) }),
   z.strictObject({ action: z.literal('speechKey'), provider: speechProvider, apiKey }),
@@ -38,13 +59,19 @@ export async function settingsApi(request: IncomingMessage) {
   const providers = config.listProviders().filter(item => !item.id.startsWith('internal:')).map(({ id, definition }) => ({
     id, name: definition.name, model: definition.default_model, subscription: false,
   }));
-  for (const sub of webSubscriptions().values()) {
-    providers.push({ id: SUBSCRIPTION_PREFIX + sub.id, name: sub.name, model: sub.defaultModel, subscription: true });
-  }
-  const snapshot = () => {
+  const subscriptions = webSubscriptions();
+  const subscription = (provider: string) => provider.startsWith(SUBSCRIPTION_PREFIX)
+    ? subscriptions.get(provider.slice(SUBSCRIPTION_PREFIX.length)) : undefined;
+  const snapshot = async () => {
     const keys = models.listKeys();
+    const accounts = await Promise.all([...webSubscriptions().values()].map(async sub => ({
+      id: SUBSCRIPTION_PREFIX + sub.id, name: sub.name, model: sub.defaultModel, subscription: true,
+      loggedIn: await isChatGptLoggedIn(sub.id), configured: sub.configured,
+    })));
     return {
-      providers, agents: agents.list(), search: searchSettings(), searchEntries: searchEntries(),
+      providers: [...providers, ...accounts],
+      agents: agents.list().map(agent => ({ ...agent, connections: agentConnections(agent).map(({runtime,keyId}) => ({runtime,keyId})) })),
+      search: searchSettings(), searchEntries: searchEntries(),
       speechProviders,
       speechKeys: keys.flatMap(({ id, provider, createdAt }) => {
         const service = speechIds.get(provider);
@@ -66,6 +93,40 @@ export async function settingsApi(request: IncomingMessage) {
   const result = changes.safeParse(JSON.parse(Buffer.concat(chunks).toString('utf8')));
   if (!result.success) return;
   const change = result.data;
+  if (change.action === 'testAgent') {
+    const agent = agents.list().find(item => item.id === change.id);
+    if (!agent || (!subscription(agent.provider) && !providers.some(item => item.id === agent.provider))) return;
+    return probeAgent(agent, change.runtime, change.keyId);
+  }
+  if (change.action === 'loginStatus') return subscriptionLogins.status(LOCAL_OWNER, change.task);
+  if (change.action === 'cancelLogin') return { cancelled: subscriptionLogins.cancel(LOCAL_OWNER, change.task) };
+  if (change.action === 'loginSubscription') {
+    const sub = subscription(change.provider);
+    if (!sub) return;
+    if (await isChatGptLoggedIn(sub.id)) return { state: 'success' };
+    if (!webSubscriptions().has(sub.id) || removing.has(sub.id)) return;
+    const task = subscriptionLogins.start(LOCAL_OWNER, sub.id);
+    if (subscriptionLogins.status(LOCAL_OWNER, task)?.state !== 'failed') activeLogin = {account: sub.id, task};
+    return { task };
+  }
+  if (change.action === 'addSubscription') {
+    if ([...subscriptions.values()].some(sub => sub.name === change.name)) return;
+    models.addSubscription(randomUUID(), change.name);
+    return snapshot();
+  }
+  if (change.action === 'removeSubscription') {
+    const sub = subscription(change.provider);
+    if (!sub || sub.configured || loggingIn(sub.id) || removing.has(sub.id) ||
+        agents.list().some(row => row.provider === change.provider)) return;
+    removing.add(sub.id);
+    try {
+      if (!await logoutWebSubscription(sub.id)) return;
+      models.deleteSubscription(sub.id);
+    } finally {
+      removing.delete(sub.id);
+    }
+    return snapshot();
+  }
   if (change.action === 'listQwenVoices' || change.action === 'saveQwenVoice') {
     if (!models.keyIds(speechNamespace('qwen')).includes(change.id)) return;
     return manageQwenVoices(change);
@@ -75,7 +136,8 @@ export async function settingsApi(request: IncomingMessage) {
   } else if (change.action === 'deleteAgent') {
     agents.remove(change.id);
   } else if (change.action === 'agent') {
-    if (!providers.some(item => item.id === change.provider)) return;
+    const sub = subscription(change.provider);
+    if (sub ? removing.has(sub.id) : !providers.some(item => item.id === change.provider)) return;
     agents.put(change.name, change.provider, change.model);
   } else {
     const provider = change.action === 'speechKey' || change.action === 'deleteSpeechKey'
