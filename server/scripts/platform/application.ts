@@ -11,6 +11,7 @@ import { PluginHost } from './plugin_host.js';
 import { loadPlugins } from './catalog.js';
 import { route } from './http.js';
 import { subscriptionLogins } from './settings_api.js';
+import { grokLogins } from './grok_login.js';
 import { stopAgentProbe } from './agent_probe.js';
 import { DinoService } from './dinov3/service.js';
 import config from '../../config/main.json' with { type: 'json' };
@@ -39,6 +40,7 @@ export async function start() {
     if (closing) return;
     closing = true;
     subscriptionLogins.stop();
+    grokLogins.stop();
     stopAgentProbe();
     if (server.listening) await new Promise<void>(resolve => server.close(() => resolve()));
     try {

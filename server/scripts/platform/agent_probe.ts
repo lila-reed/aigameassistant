@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import { getAgentManager } from '../../lilanode/server/scripts/agent_tools/mastra/agent_manager.js';
 import { isChatGptLoggedIn } from '../../lilanode/server/scripts/agent_tools/codex/accounts.js';
 import type { AgentRuntime } from '../../lilanode/server/scripts/agent_tools/common/runtime.js';
@@ -23,13 +23,15 @@ function failure(error: unknown) {
 }
 
 export async function checkReply(runtime: AgentRuntime, signal: AbortSignal) {
-  const marker = 'OK_' + randomBytes(4).toString('hex');
+  // Grok 可能将要求复述的随机短码识别为凭据。用简单算术验证回复，题目中不包含答案。
+  const left = randomInt(100, 500);
+  const right = randomInt(100, 500);
   const session = await runtime.createSession({
-    id:'connection_probe', name:'连接测试', instructions:'按要求原样回复一行文本，不调用工具。', tools:{}, maxSteps:1,
+    id:'connection_probe', name:'连接测试', instructions:'直接回答算术问题，不调用工具。', tools:{}, maxSteps:1,
   });
-  const answer = await session.generate('请只回复 ' + marker, {abortSignal:signal});
+  const answer = await session.generate(`${left} + ${right} 等于多少？只写结果的阿拉伯数字。`, {abortSignal:signal});
   signal.throwIfAborted();
-  return answer.text.includes(marker);
+  return answer.text.trim().normalize('NFKC') === String(left + right);
 }
 
 let running: AbortController | undefined;

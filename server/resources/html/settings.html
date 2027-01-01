@@ -14,21 +14,29 @@
     <p>所有游戏共用这些配置。使用同一数据库的服务也会共享密钥和搜索设置。</p>
     <p id="notice" role="status">正在读取配置…</p>
     <section>
-      <h2>LLM · Codex SDK 订阅</h2>
-      <p>使用 ChatGPT 订阅，无需 API Key。助手与日常 Codex CLI 分开登录。登录后点击「配置 Agent」选择模型。</p>
+      <h2>LLM 订阅</h2>
+      <p>使用 ChatGPT 或 Grok 订阅，无需 API Key。助手与日常 Codex CLI 分开登录。</p>
       <ul id="subscriptions"></ul>
       <form id="subscription">
+        <label>订阅类型<select id="subscription-kind">
+          <option value="codex">ChatGPT · Codex SDK</option>
+          <option value="supergrok">Grok · SuperGrok</option>
+        </select></label>
         <label>新账户名称<input id="subscription-name" required maxlength="64" placeholder="例如 工作订阅" autocomplete="off"></label>
-        <button>添加账户</button>
+        <button id="add-subscription">添加账户</button>
         <button type="button" id="refresh-subscriptions" class="secondary">刷新状态</button>
       </form>
-      <dialog id="codex-login" aria-labelledby="login-title">
+      <dialog id="subscription-login" aria-labelledby="login-title">
         <h2 id="login-title">登录 ChatGPT</h2>
         <p id="login-status" role="status"></p>
         <div id="login-device" hidden>
-          <p>在 <a href="https://auth.openai.com/codex/device" target="_blank" rel="noopener noreferrer">OpenAI 设备登录页 ↗</a> 输入下方一次性验证码。请勿向他人提供此码。</p>
-          <strong id="login-code"></strong>
-          <p>如果账户未开启设备代码授权，请先在 ChatGPT 的安全设置中开启。</p>
+          <p>在 <a id="login-url" target="_blank" rel="noopener noreferrer"></a> 输入下方一次性验证码。请勿向他人提供此码。</p>
+          <div class="login-code-row">
+            <strong id="login-code"></strong>
+            <button type="button" id="copy-login-code" class="secondary">复制验证码</button>
+            <span id="copy-status" role="status"></span>
+          </div>
+          <p id="login-help"></p>
         </div>
         <button type="button" id="cancel-login">取消登录</button>
       </dialog>
@@ -45,7 +53,7 @@
     </section>
     <section>
       <h2>Agent 配置</h2>
-      <p>选择服务商或订阅，填写模型名。保存后，助手工作台会列出可用的运行时和连接。</p>
+      <p>可从上方订阅或密钥的「模型列表」中选择模型，也可以手动填写。保存后，助手工作台会列出可用的运行时和连接。</p>
       <form id="agent">
         <label>服务商或订阅<select id="provider" required></select></label>
         <label>模型名<input id="model" maxlength="200" required></label>
@@ -53,7 +61,7 @@
         <button>保存配置</button>
       </form>
       <p id="subscription-hint" hidden></p>
-      <p>「测试连接」会向所选模型发送一条简短的验证请求，可能消耗额度。不会发送对话、存档或游戏数据。</p>
+      <p>查询和测试使用下方选中的连接。「测试连接」会向模型发送一条简短的验证请求，可能消耗额度。不会发送对话、存档或游戏数据。</p>
       <ul id="agents"></ul>
     </section>
     <section>
@@ -85,8 +93,20 @@
       </form>
     </section>
   </main>
+  <dialog id="query-dialog" aria-labelledby="query-title">
+    <div class="dialog-heading">
+      <h2 id="query-title"></h2>
+      <button type="button" id="query-close" class="secondary" autofocus>关闭</button>
+    </div>
+    <p id="query-source"></p>
+    <label id="model-filter" hidden>筛选模型<input type="search" id="model-search" placeholder="输入模型名" autocomplete="off"></label>
+    <p id="query-status" role="status"></p>
+    <a id="query-dashboard" target="_blank" rel="noopener noreferrer" hidden>打开官方账单页 ↗</a>
+    <ul id="query-results"></ul>
+    <button type="button" class="secondary" id="more-models" hidden>显示更多</button>
+  </dialog>
   <dialog id="voice-dialog" aria-labelledby="voice-title">
-    <div class="voice-heading">
+    <div class="dialog-heading">
       <h2 id="voice-title"></h2>
       <button type="button" id="voice-close">关闭</button>
     </div>

@@ -11,7 +11,7 @@ h2 { font-size: 20px; }
 p { color: #53706b; margin-top: 4px; }
 section { margin-top: 18px; background: white; padding: clamp(16px, 3vw, 28px); border: 1px solid #dce7e4; border-radius: 18px; }
 form { display: flex; align-items: end; gap: 14px; margin-top: 18px; flex-wrap: wrap; }
-label { flex: 1 1 170px; font-size: 14px; font-weight: 600; }
+label { flex: 1 1 170px; min-width: 0; font-size: 14px; font-weight: 600; }
 input, select, button { font: inherit; font-weight: 500; border-radius: 9px; padding: 9px 12px; height: 44px; }
 input, select { width: 100%; display: block; background: white; border: 1px solid #bfd3ce; margin-top: 6px; color: #193938; }
 button { color: white; background: #116b59; border: 0; cursor: pointer; font-weight: 600; }
@@ -28,20 +28,36 @@ li .manage-voices, #voice-close, #voice-refresh { color: #116b59; background: #e
 li .manage-voices + button { margin-left: 0; }
 dialog { width: min(580px, 94%); border: 0; border-radius: 18px; padding: clamp(16px, 3vw, 28px); color: inherit; }
 dialog::backdrop { background: rgb(12 42 38 / 45%); }
-.voice-heading { display: flex; align-items: center; justify-content: space-between; }
+.dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dialog-heading button { flex-shrink: 0; }
 #voice-form label { flex: 1 1 65%; min-width: 0; }
 #voice-status { margin-top: 16px; overflow-wrap: anywhere; }
 #voice-status.error { color: #92361f; }
 #notice:not(:empty) { position: sticky; top: 8px; z-index: 1; margin-top: 14px; padding: 10px 16px; border-radius: 10px; background: #d6f4e6; color: #125b4c; }
 #notice.error:not(:empty) { background: #ffe7e1; color: #92361f; }
 @media (max-width: 560px) { form > * { flex-basis: 100%; } }
-#subscriptions li { flex-wrap: wrap; }
-#subscriptions span { flex: 1 1 180px; }
-#subscriptions button { margin: 0; }
+#subscriptions li, #keys li { flex-wrap: wrap; gap: 8px; }
+#subscriptions span, #keys span { flex: 1 1 230px; }
+#subscriptions button, #keys button { margin: 0; }
+@media (max-width: 680px) { #subscriptions span, #keys span { flex-basis: 100%; } }
 #subscriptions .connect, .secondary { color: #116b59; background: #e4f4ee; }
 #subscriptions .connect:hover, .secondary:hover { background: #ccebe1; }
-#login-code { display: block; font: bold 24px monospace; letter-spacing: .12em; user-select: all; margin: 16px 0; }
+.login-code-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
+#login-code { font: bold 24px monospace; letter-spacing: .12em; user-select: all; }
+#copy-login-code { height: 34px; padding: 0 10px; font-size: 14px; }
+#copy-status { color: #53706b; font-size: 14px; }
+#copy-status:empty { display: none; }
 #cancel-login { margin-top: 18px; }
+#subscription-login, #query-dialog { overflow-wrap: anywhere; }
+#login-url, #query-dashboard { text-decoration: underline; }
+#model-filter:not([hidden]), #query-dashboard:not([hidden]) { display: block; margin-top: 16px; }
+#query-status { margin-top: 12px; }
+#query-status.error { color: #92361f; }
+#query-results { margin-top: 8px; max-height: 44vh; overflow-y: auto; }
+#query-results li { justify-content: space-between; padding: 8px 4px; margin: 0; }
+#query-results strong { white-space: nowrap; font-size: 16px; }
+#query-results small { display: block; color: #53706b; font-size: 13px; }
+#more-models { margin-top: 12px; width: 100%; }
 #agents li { flex-wrap: wrap; }
 #agents span { flex: 1 1 220px; }
 #agents select { width: auto; max-width: 100%; height: 34px; margin: 0; padding: 3px 8px; font-size: 14px; }
@@ -52,3 +68,9 @@ dialog::backdrop { background: rgb(12 42 38 / 45%); }
 #agents output:empty { display: none; }
 #agents .success { color: #116b59; }
 #agents .error { color: #92361f; }
+@media (max-width: 680px) {
+  #agents li, #subscriptions li { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  #agents span, #agents select, #agents output, #subscriptions span { grid-column: 1 / -1; }
+  #agents select { width: 100%; }
+  #agents button:only-of-type, #subscriptions button:only-of-type { grid-column: 1 / -1; }
+}

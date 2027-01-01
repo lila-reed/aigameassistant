@@ -12,17 +12,23 @@ function providerChanged() {
   subscriptionHint();
 }
 
+function subscriptionType(sub) {
+  return sub.kind === 'supergrok' ? 'SuperGrok' : 'ChatGPT · Codex SDK';
+}
+
 function subscriptionHint() {
   const sub = data.providers.find(row => row.id === get('provider').value && row.subscription);
   const hint = get('subscription-hint');
   hint.hidden = !sub;
   hint.textContent = sub ? (sub.loggedIn ? '已登录。' : '尚未登录，保存后需在上方登录才能使用。') +
-    '使用 Codex SDK 订阅。模型名填 default 可由 Codex 自动选择。' : '';
+    (sub.kind === 'supergrok' ? '使用 SuperGrok 订阅，请填写以 grok- 开头的模型名。' :
+      '使用 ChatGPT 订阅。模型名填 default 可由 Codex 自动选择。') : '';
 }
 
-function selectSubscription(id) {
+function configureAgent(id, model) {
   get('provider').value = id;
   providerChanged();
+  if (model) get('model').value = model;
   get('model').focus();
   get('model').select();
 }
@@ -33,18 +39,20 @@ function renderSubscriptions(providers, agents) {
   for (const sub of providers.filter(row => row.subscription)) {
     const item = document.createElement('li');
     const label = document.createElement('span');
-    label.textContent = sub.name + (sub.loggedIn ? ' · 已登录' : ' · 未登录');
+    label.textContent = sub.name + ' · ' + subscriptionType(sub) + (sub.loggedIn ? ' · 已登录' : ' · 未登录');
     const connect = document.createElement('button');
     connect.className = 'connect';
-    connect.textContent = sub.loggedIn ? '配置 Agent' : '登录 ChatGPT';
-    connect.onclick = () => sub.loggedIn ? selectSubscription(sub.id) : login(sub);
-    item.append(label, connect);
+    connect.textContent = sub.loggedIn ? '配置 Agent' : sub.kind === 'supergrok' ? '重新登录 Grok' : '登录 ChatGPT';
+    connect.onclick = () => sub.loggedIn ? configureAgent(sub.id) : login(sub);
+    item.append(label);
+    if (sub.loggedIn) addQueries(item, sub);
+    item.append(connect);
     if (!sub.configured) {
       const remove = document.createElement('button');
       remove.textContent = '移除';
       remove.onclick = () => {
         if (agents.some(agent => agent.provider === sub.id)) return message('请先删除使用此订阅的 Agent 配置。', true);
-        if (confirm('退出并移除助手中的「' + sub.name + '」？')) void sync({action:'removeSubscription', provider:sub.id});
+        if (confirm('退出并移除「' + sub.name + '」？共用此数据库的服务也会失去该订阅连接。')) void sync({action:'removeSubscription', provider:sub.id});
       };
       item.append(remove);
     }
@@ -52,12 +60,30 @@ function renderSubscriptions(providers, agents) {
   }
 }
 
-const dialog = get('codex-login');
+const dialog = get('subscription-login');
 let loginSession;
+get('copy-login-code').onclick = async () => {
+  const session = loginSession;
+  const code = get('login-code').textContent;
+  if (!session || !code) return;
+  const status = get('copy-status');
+  status.textContent = '';
+  try {
+    await navigator.clipboard.writeText(code);
+    if (session === loginSession) status.textContent = '已复制';
+  } catch {
+    if (session !== loginSession) return;
+    window.getSelection()?.selectAllChildren(get('login-code'));
+    status.textContent = '无法自动复制，请手动复制验证码。';
+  }
+};
+
 function cancelLogin() {
   const task = loginSession?.task;
   loginSession = undefined;
   get('login-code').textContent = '';
+  get('copy-status').textContent = '';
+  get('login-url').removeAttribute('href');
   dialog.close();
   if (task) void requestSettings({action:'cancelLogin', task}, true).catch(() => {});
 }
@@ -67,29 +93,40 @@ window.addEventListener('pagehide', () => { if (loginSession) cancelLogin(); });
 
 async function login(sub) {
   const session = loginSession = {};
-  get('login-title').textContent = '登录 ' + sub.name;
+  const grok = sub.kind === 'supergrok';
+  get('login-title').textContent = (grok ? '登录 Grok' : '登录 ChatGPT') + ' · ' + sub.name;
   get('login-status').textContent = '正在请求设备验证码…';
   get('login-device').hidden = true;
   dialog.showModal();
   try {
-    let status = await requestSettings({action:'loginSubscription', provider:sub.id});
+    let status = await requestSettings(sub.id ? {action:'loginSubscription', provider:sub.id} : {action:'loginGrok', name:sub.name});
     session.task = status.task;
     if (session !== loginSession) {
       if (session.task) await requestSettings({action:'cancelLogin', task:session.task});
       return;
     }
+    if (session.task) status = await requestSettings({action:'loginStatus', task:session.task});
     while (session === loginSession) {
       if (status.state === 'success') {
         session.task = undefined;
         cancelLogin();
+        if (!sub.id) get('subscription-name').value = '';
         await sync();
-        if (data.providers.some(row => row.id === sub.id && row.loggedIn)) selectSubscription(sub.id);
+        const id = status.provider ?? sub.id;
+        if (data.providers.some(row => row.id === id && row.loggedIn)) configureAgent(id);
         return;
       }
-      if (status.state === 'failed') throw Error('设备登录失败或已过期，请检查网络和是否有其他登录任务，再重试。');
+      if (status.state === 'failed' || status.state === 'cancelled') throw Error(status.message || '设备登录失败或已过期，请检查网络和是否有其他登录任务，再重试。');
       if (status.state === 'waiting') {
         get('login-status').textContent = '等待你在浏览器完成授权…';
-        get('login-code').textContent = status.code;
+        if (get('login-code').textContent !== status.code) {
+          get('login-code').textContent = status.code;
+          get('copy-status').textContent = '';
+        }
+        get('login-url').href = status.url;
+        get('login-url').textContent = (grok ? 'xAI' : 'OpenAI') + ' 设备登录页 ↗';
+        get('login-help').textContent = grok ? '验证码将在 ' + new Date(status.expiresAt).toLocaleTimeString() + ' 失效。' :
+          '如果账户未开启设备代码授权，请先在 ChatGPT 的安全设置中开启。';
         get('login-device').hidden = false;
       }
       await new Promise(resolve => setTimeout(resolve, 1500));
@@ -101,6 +138,106 @@ async function login(sub) {
     cancelLogin();
     message(error.message, true);
   }
+}
+
+function addQueries(item, provider, selectedKey = () => undefined) {
+  for (const action of ['queryBalance', 'listModels']) {
+    const button = document.createElement('button');
+    button.className = 'secondary';
+    button.textContent = action === 'listModels' ? '模型列表' : provider.subscription ? '查询额度' : '查询余额';
+    button.onclick = () => openQuery(action, provider, selectedKey());
+    item.append(button);
+  }
+}
+
+const queryDialog = get('query-dialog');
+get('query-close').onclick = () => queryDialog.close();
+let queryRevision = 0;
+async function openQuery(action, provider, keyId) {
+  const revision = ++queryRevision;
+  const active = () => queryDialog.open && revision === queryRevision;
+  const status = get('query-status'), dashboard = get('query-dashboard');
+  const results = get('query-results');
+  get('query-title').textContent = action === 'listModels' ? '模型列表' : keyId ? '余额与额度' : '订阅额度';
+  get('query-source').textContent = provider.name + ' · ' + (keyId ? '密钥 #' + keyId : subscriptionType(provider));
+  get('model-filter').hidden = get('more-models').hidden = dashboard.hidden = true;
+  results.replaceChildren();
+  status.className = '';
+  status.textContent = '正在查询…';
+  queryDialog.showModal();
+  try {
+    const result = await requestSettings({ action, provider: provider.id, keyId });
+    if (!active()) return;
+    if (result.message) throw Error(result.message);
+    if (result.dashboard) {
+      status.textContent = '该服务商仅支持在官方控制台查看余额，请登录这条密钥所属的账户。';
+      dashboard.href = result.dashboard;
+      dashboard.hidden = false;
+    } else if (result.models) {
+      showModels(provider.id, result.models);
+    } else {
+      status.textContent = result.items.length ? '当前剩余' : '该账户暂无可显示的余额或额度。';
+      for (const { label, remaining, unit, resetsAt } of result.items) {
+        const item = document.createElement('li'), title = document.createElement('span');
+        title.textContent = label;
+        if (resetsAt) {
+          const reset = document.createElement('small');
+          reset.textContent = new Date(resetsAt).toLocaleString() + ' 重置';
+          title.append(reset);
+        }
+        const value = document.createElement('strong');
+        value.textContent = remaining.toLocaleString(undefined, { maximumFractionDigits: unit === '%' ? 2 : 8 }) +
+          (unit === '%' ? '%' : ' ' + unit);
+        item.append(title, value);
+        results.append(item);
+      }
+    }
+  } catch (error) {
+    if (!active()) return;
+    status.className = 'error';
+    status.textContent = error.message || '查询失败，请稍后重试。';
+  }
+}
+
+function showModels(provider, models) {
+  const status = get('query-status'), results = get('query-results');
+  if (!models.length) {
+    status.textContent = '该连接未返回可用模型，仍可在 Agent 配置中手动填写模型名。';
+    return;
+  }
+  const search = get('model-search'), more = get('more-models');
+  let matches;
+  function appendPage() {
+    const start = results.childElementCount;
+    for (const model of matches.slice(start, start + 100)) {
+      const item = document.createElement('li'), title = document.createElement('span');
+      title.textContent = model;
+      const choose = document.createElement('button');
+      choose.className = 'secondary';
+      choose.textContent = '填入配置';
+      choose.onclick = () => {
+        queryDialog.close();
+        configureAgent(provider, model);
+      };
+      item.append(title, choose);
+      results.append(item);
+    }
+    more.hidden = results.childElementCount === matches.length;
+  }
+  function filter() {
+    const term = search.value.trim().toLowerCase();
+    matches = models.filter(model => model.toLowerCase().includes(term));
+    status.textContent = term ? '匹配 ' + matches.length + ' 个模型' : '共 ' + models.length + ' 个模型';
+    results.replaceChildren();
+    results.scrollTop = 0;
+    appendPage();
+  }
+  get('model-filter').hidden = false;
+  search.value = '';
+  search.oninput = filter;
+  more.onclick = appendPage;
+  filter();
+  search.focus();
 }
 
 function selectedEntry() {
@@ -132,7 +269,7 @@ function addConnectionTest(item, agent) {
   const connections = agent.connections ?? [];
   if (!connections.length) return;
   const select = document.createElement('select');
-  select.setAttribute('aria-label', agent.name + ' 的测试连接');
+  select.setAttribute('aria-label', agent.name + ' 的查询和测试连接');
   connections.forEach(({runtime, keyId}, index) => {
     const name = runtime === 'codex' ? 'Codex SDK' : 'Mastra';
     select.add(new Option(name + (keyId ? ' · 密钥 #' + keyId : ' · 订阅'), String(index)));
@@ -163,7 +300,12 @@ function addConnectionTest(item, agent) {
       busy = false;
     }
   };
-  item.append(select, button, feedback);
+  item.append(select);
+  const provider = data.providers.find(row => row.id === agent.provider);
+  if (provider && (!provider.subscription || provider.loggedIn)) {
+    addQueries(item, provider, () => connections[select.selectedIndex].keyId);
+  }
+  item.append(button, feedback);
 }
 
 /** 只展示服务商、模型与密钥记录编号。 */
@@ -177,6 +319,7 @@ function list(id, rows, describe, remove) {
     title.textContent = label;
     item.append(title);
     if (id === 'agents') addConnectionTest(item, row);
+    if (id === 'keys') addQueries(item, data.providers.find(provider => provider.id === row.provider), () => row.id);
     if (id === 'speech-keys' && row.provider === 'qwen') {
       const manage = document.createElement('button');
       manage.className = 'manage-voices';
@@ -202,7 +345,7 @@ function render(editId) {
     const select = get(id);
     const previous = select.value;
     select.replaceChildren(...choices
-      .map(row => new Option(row.name + (row.subscription ? ' · Codex SDK 订阅' + (row.loggedIn ? '' : '（未登录）') : ''), row.id)));
+      .map(row => new Option(row.name + (row.subscription ? ' · ' + subscriptionType(row) + (row.loggedIn ? '' : '（未登录）') : ''), row.id)));
     if (choices.some(row => row.id === previous)) select.value = previous;
     else if (id === 'provider') providerChanged();
   }
@@ -217,9 +360,10 @@ function render(editId) {
   }, row => ({ action: 'deleteSpeechKey', id: row.id, provider: row.provider }));
   list('agents', agents, row => {
     const sub = providers.find(item => item.id === row.provider && item.subscription);
-    if (sub) return [row.name, sub.name, row.model, sub.loggedIn ? 'Codex SDK 订阅' : '订阅未登录'].join(' · ');
+    const label = [row.name === row.model ? '' : row.name, name(row.provider), row.model].filter(Boolean).join(' · ');
+    if (sub) return label + ' · ' + (sub.loggedIn ? subscriptionType(sub) : '订阅未登录');
     const available = keys.some(key => key.provider === row.provider);
-    return [row.name, name(row.provider), row.model].join(' · ') + (available ? '' : ' · 尚未配置连接');
+    return label + (available ? '' : ' · 尚未配置连接');
   }, row => ({ action: 'deleteAgent', id: row.id }));
   const { entries, activeId } = searchEntries;
   const options = () => entries.map(row => new Option(row.name + ' · ' + row.settings.provider, row.id));
@@ -274,10 +418,14 @@ async function sync(change) {
 
 get('provider').onchange = providerChanged;
 get('refresh-subscriptions').onclick = () => sync();
+get('subscription-kind').onchange = () => {
+  get('add-subscription').textContent = get('subscription-kind').value === 'supergrok' ? '登录 Grok' : '添加账户';
+};
 get('subscription').onsubmit = event => {
   event.preventDefault();
   const name = get('subscription-name').value.trim();
   if (!name || data.providers.some(row => row.subscription && row.name === name)) return message('请填写未使用的账户名称。', true);
+  if (get('subscription-kind').value === 'supergrok') return void login({ name, kind: 'supergrok' });
   void sync({action:'addSubscription', name});
 };
 get('engine').onchange = engineChanged;
@@ -303,6 +451,10 @@ get('speech-key').onsubmit = event => {
 get('agent').onsubmit = event => {
   event.preventDefault();
   const model = get('model').value.trim();
+  const provider = data.providers.find(row => row.id === get('provider').value);
+  if (provider?.kind === 'supergrok' && !/^grok-[a-z0-9][a-z0-9._-]*$/.test(model)) {
+    return message('请从 SuperGrok 模型列表选择，或填写有效的 grok- 模型名。', true);
+  }
   void sync({ action: 'agent', name: get('name').value.trim() || model, provider: get('provider').value, model });
 };
 get('search').onsubmit = event => {

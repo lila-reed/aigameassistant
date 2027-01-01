@@ -3,6 +3,9 @@ import { z } from 'zod';
 import { LLMConfig } from '../../lilanode/server/scripts/llm_apis/config.js';
 import { getSqliteManager } from '../../lilanode/server/scripts/sqlite/sqlite_manager.js';
 import { webSubscriptions, SUBSCRIPTION_PREFIX } from '../../lilanode/server/scripts/model_access/model_routes.js';
+import { getSuperGrok, isSuperGrokModel, SUPERGROK_DEFAULT_MODEL } from '../../lilanode/server/scripts/model_access/supergrok.js';
+import { grokLogins, subscriptionNameInUse } from './grok_login.js';
+import { queryConnection } from './connection_query.js';
 import { SEARCH_ENTRY, searchEntries, searchSettings } from '../../lilanode/server/scripts/agent_tools/search/settings.js';
 import { changeLocalSearchEntry } from './search_entries.js';
 import { agentSettings } from './agent_settings.js';
@@ -31,6 +34,9 @@ const speechProvider = z.enum(speechProviders.map(row => row.id));
 const speechIds = new Map(speechProviders.map(row => [speechNamespace(row.id), row.id]));
 const changes = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('testAgent'), id, runtime: z.enum(['codex','mastra']), keyId: id.optional() }),
+  z.strictObject({ action: z.literal('queryBalance'), provider: text, keyId: id.optional() }),
+  z.strictObject({ action: z.literal('listModels'), provider: text, keyId: id.optional() }),
+  z.strictObject({ action: z.literal('loginGrok'), name: text.max(64) }),
   z.strictObject({ action: z.literal('addSubscription'), name: text.max(64) }),
   z.strictObject({ action: z.literal('removeSubscription'), provider: text }),
   z.strictObject({ action: z.literal('loginSubscription'), provider: text }),
@@ -56,20 +62,34 @@ export async function settingsApi(request: IncomingMessage) {
   const config = await LLMConfig.load();
   const models = getSqliteManager().models;
   const agents = agentSettings();
-  const providers = config.listProviders().filter(item => !item.id.startsWith('internal:')).map(({ id, definition }) => ({
+  const catalog = config.listProviders().filter(item => !item.id.startsWith('internal:'));
+  const providers = catalog.map(({ id, definition }) => ({
     id, name: definition.name, model: definition.default_model, subscription: false,
   }));
-  const subscriptions = webSubscriptions();
   const subscription = (provider: string) => provider.startsWith(SUBSCRIPTION_PREFIX)
-    ? subscriptions.get(provider.slice(SUBSCRIPTION_PREFIX.length)) : undefined;
+    ? webSubscriptions().get(provider.slice(SUBSCRIPTION_PREFIX.length)) : undefined;
+  const grok = getSuperGrok();
+  const grokAccount = (provider: string) => grok.list().find(row => row.provider === provider);
+  function connection(provider: string) {
+    const service = catalog.find(row => row.id === provider);
+    if (service) return { kind: 'api' as const, service };
+    const sub = subscription(provider);
+    if (sub) return { kind: 'codex' as const, id: sub.id };
+    const account = grokAccount(provider);
+    if (account) return { kind: 'supergrok' as const, provider, available: account.available };
+  }
   const snapshot = async () => {
     const keys = models.listKeys();
     const accounts = await Promise.all([...webSubscriptions().values()].map(async sub => ({
-      id: SUBSCRIPTION_PREFIX + sub.id, name: sub.name, model: sub.defaultModel, subscription: true,
+      id: SUBSCRIPTION_PREFIX + sub.id, name: sub.name, model: sub.defaultModel, subscription: true, kind: 'codex',
       loggedIn: await isChatGptLoggedIn(sub.id), configured: sub.configured,
     })));
+    const grokAccounts = grok.list().map(({ provider, name, available }) => ({
+      id: provider, name, model: SUPERGROK_DEFAULT_MODEL, subscription: true, kind: 'supergrok',
+      loggedIn: available, configured: false,
+    }));
     return {
-      providers: [...providers, ...accounts],
+      providers: [...providers, ...accounts, ...grokAccounts],
       agents: agents.list().map(agent => ({ ...agent, connections: agentConnections(agent).map(({runtime,keyId}) => ({runtime,keyId})) })),
       search: searchSettings(), searchEntries: searchEntries(),
       speechProviders,
@@ -93,14 +113,21 @@ export async function settingsApi(request: IncomingMessage) {
   const result = changes.safeParse(JSON.parse(Buffer.concat(chunks).toString('utf8')));
   if (!result.success) return;
   const change = result.data;
+  if (change.action === 'queryBalance' || change.action === 'listModels') {
+    const selected = connection(change.provider);
+    if (!selected) return;
+    return queryConnection(selected, change.action, change.keyId);
+  }
   if (change.action === 'testAgent') {
     const agent = agents.list().find(item => item.id === change.id);
-    if (!agent || (!subscription(agent.provider) && !providers.some(item => item.id === agent.provider))) return;
+    if (!agent || !connection(agent.provider)) return;
     return probeAgent(agent, change.runtime, change.keyId);
   }
-  if (change.action === 'loginStatus') return subscriptionLogins.status(LOCAL_OWNER, change.task);
-  if (change.action === 'cancelLogin') return { cancelled: subscriptionLogins.cancel(LOCAL_OWNER, change.task) };
+  if (change.action === 'loginStatus') return grokLogins.status(change.task) ?? subscriptionLogins.status(LOCAL_OWNER, change.task);
+  if (change.action === 'cancelLogin') return { cancelled: grokLogins.cancel(change.task) || subscriptionLogins.cancel(LOCAL_OWNER, change.task) };
   if (change.action === 'loginSubscription') {
+    const account = grokAccount(change.provider);
+    if (account) return account.available ? { state: 'success' } : { task: grokLogins.start({ provider: account.provider }) };
     const sub = subscription(change.provider);
     if (!sub) return;
     if (await isChatGptLoggedIn(sub.id)) return { state: 'success' };
@@ -109,15 +136,20 @@ export async function settingsApi(request: IncomingMessage) {
     if (subscriptionLogins.status(LOCAL_OWNER, task)?.state !== 'failed') activeLogin = {account: sub.id, task};
     return { task };
   }
-  if (change.action === 'addSubscription') {
-    if ([...subscriptions.values()].some(sub => sub.name === change.name)) return;
+  if (change.action === 'addSubscription' || change.action === 'loginGrok') {
+    if (subscriptionNameInUse(change.name)) return;
+    if (change.action === 'loginGrok') return { task: grokLogins.start({ name: change.name }) };
     models.addSubscription(randomUUID(), change.name);
     return snapshot();
   }
   if (change.action === 'removeSubscription') {
+    if (agents.list().some(row => row.provider === change.provider)) return;
+    if (grokAccount(change.provider)) {
+      if (grokLogins.loggingIn(change.provider) || !(await grok.disconnect(change.provider)).deleted) return;
+      return snapshot();
+    }
     const sub = subscription(change.provider);
-    if (!sub || sub.configured || loggingIn(sub.id) || removing.has(sub.id) ||
-        agents.list().some(row => row.provider === change.provider)) return;
+    if (!sub || sub.configured || loggingIn(sub.id) || removing.has(sub.id)) return;
     removing.add(sub.id);
     try {
       if (!await logoutWebSubscription(sub.id)) return;
@@ -136,8 +168,9 @@ export async function settingsApi(request: IncomingMessage) {
   } else if (change.action === 'deleteAgent') {
     agents.remove(change.id);
   } else if (change.action === 'agent') {
-    const sub = subscription(change.provider);
-    if (sub ? removing.has(sub.id) : !providers.some(item => item.id === change.provider)) return;
+    const selected = connection(change.provider);
+    if (!selected || (selected.kind === 'codex' && removing.has(selected.id))) return;
+    if (selected.kind === 'supergrok' && !isSuperGrokModel(change.model)) return;
     agents.put(change.name, change.provider, change.model);
   } else {
     const provider = change.action === 'speechKey' || change.action === 'deleteSpeechKey'
